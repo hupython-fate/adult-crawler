@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# 虚拟环境
+.venv/
+venv/
+
+# 运行产物
+output/*.json
+output/*.db
+output/*.sqlite
+/adult_sites.json
