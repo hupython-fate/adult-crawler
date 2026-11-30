@@ -18,6 +18,7 @@
            -> classifier.py（两层识别）-> extractor.py（防循环）-> 其余。
 """
 
+import asyncio
 import logging
 import time
 
@@ -59,8 +60,8 @@ def main():
     checkpoint = load_checkpoint()
     if checkpoint:
         logger.info("检测到断点文件，将从上次中断处继续")
-        adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted = run(
-            [], blocked=blocked, checkpoint=checkpoint)
+        adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted = asyncio.run(
+            run([], blocked=blocked, checkpoint=checkpoint))
     else:
         # 步骤 1：历史成果作为种子（域名去重 + 排除死链）
         prev_urls = [u for u in load_previous_urls(conn) if host_of(u) not in dead]
@@ -81,8 +82,8 @@ def main():
 
         # 步骤 3：链式抓取
         logger.info("== 第 2 步：链式抓取与识别 ==")
-        adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted = run(
-            seeds, blocked=blocked)
+        adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted = asyncio.run(
+            run(seeds, blocked=blocked))
 
     # 步骤 4：落地（无论是否中断，都先把已有成果写出来，避免丢失）
     json_file, run_time = write_json(adult_sites, adult_meta, stats, aborted=aborted)

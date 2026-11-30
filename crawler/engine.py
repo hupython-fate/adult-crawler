@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 站内上限 + 两层筛选 + 断网看门狗 + 断点续爬。"""
+"""爬取引擎：异步 BFS 链式抓取（asyncio + aiohttp）+ 去重防循环 + 排除名单 + 站内上限 + 两层筛选 + 断网看门狗 + 断点续爬。"""
 
+import asyncio
 import logging
-import time
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
 
-import requests
+import aiohttp
 from bs4 import BeautifulSoup
 
 from . import config
@@ -18,8 +17,8 @@ from .checkpoint import save_checkpoint
 logger = logging.getLogger(__name__)
 
 
-def run(seed_urls, blocked=None, checkpoint=None):
-    """执行链式爬取。
+async def run(seed_urls, blocked=None, checkpoint=None):
+    """执行链式爬取（异步）。
 
     返回 (adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted)。
 
@@ -78,12 +77,12 @@ def run(seed_urls, blocked=None, checkpoint=None):
 
     depth_limit = None if config.UNLIMITED_DEPTH else config.MAX_DEPTH
     logger.info("层数上限：%s", "无限（爬到底）" if depth_limit is None else depth_limit)
-    logger.info("并发线程数：%d", config.CONCURRENCY)
+    logger.info("异步并发数：%d", config.CONCURRENCY)
     logger.info("排除名单域名：%d 个", len(blocked))
     if checkpoint:
         logger.info("从断点续爬：已抓 %d 页，队列余 %d 个 URL", processed, len(frontier))
 
-    session = requests.Session()
+    session = aiohttp.ClientSession()
     consecutive_failures = 0   # 连续网络失败计数
     network_pauses = 0         # 已进行的断网暂停次数
     aborted = False
@@ -100,95 +99,97 @@ def run(seed_urls, blocked=None, checkpoint=None):
         }
 
     try:
-        with ThreadPoolExecutor(max_workers=config.CONCURRENCY) as pool:
-            while frontier and processed < config.MAX_PAGES:
-                batch = []
-                while frontier and len(batch) < config.CONCURRENCY:
-                    batch.append(frontier.popleft())
+        while frontier and processed < config.MAX_PAGES:
+            # 取一批（最多 CONCURRENCY 个）URL
+            batch = []
+            while frontier and len(batch) < config.CONCURRENCY:
+                batch.append(frontier.popleft())
 
-                urls = [u for u, _ in batch]
-                results = list(pool.map(lambda u: fetch(u, session=session), urls))
+            urls = [u for u, _ in batch]
+            results = await asyncio.gather(*(fetch(u, session) for u in urls))
 
-                for (url, depth), result in zip(batch, results):
-                    processed += 1
-                    if processed % config.PROGRESS_INTERVAL == 0:
-                        logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_sites))
+            for (url, depth), result in zip(batch, results):
+                processed += 1
+                if processed % config.PROGRESS_INTERVAL == 0:
+                    logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_sites))
 
-                    host = host_of(url)
+                host = host_of(url)
 
-                    if result.network_error:
-                        _stat(host)["fail"] += 1
-                        consecutive_failures += 1
-                        if consecutive_failures >= config.MAX_CONSECUTIVE_FAILURES:
-                            network_pauses += 1
-                            if network_pauses > config.MAX_NETWORK_PAUSES:
-                                logger.error("连续断网 %d 次，放弃本次运行，已保存断点", network_pauses)
-                                aborted = True
-                                save_checkpoint(_current_state())
-                                break
-                            logger.warning(
-                                "疑似断网：连续 %d 次抓取失败，暂停 %d 秒后重试（第 %d/%d 次）",
-                                consecutive_failures, config.NETWORK_PAUSE,
-                                network_pauses, config.MAX_NETWORK_PAUSES,
-                            )
-                            time.sleep(config.NETWORK_PAUSE)
-                            consecutive_failures = 0
-                        else:
-                            logger.warning("抓取失败（网络）：%s", url)
-                        continue
-
-                    consecutive_failures = 0
-
-                    if result.html is None:
-                        _stat(host)["fail"] += 1
-                        logger.debug("[跳过] %s", url)
-                        continue
-
-                    soup = BeautifulSoup(result.html, config.HTML_PARSER)
-                    c = classify(url, soup)
-
-                    st = _stat(host)
-                    st["fetched"] += 1
-                    if c.is_adult:
-                        st["adult"] += 1
-                    if c.adult_score == 0:
-                        st["zero"] += 1
-
-                    if c.is_adult:
-                        adult_sites[c.name] = url
-                        adult_meta[url] = {
-                            "adult_score": c.adult_score,
-                            "video_score": c.video_score,
-                            "is_video": c.is_video,
-                        }
-                        adult_titles.append(c.name)
-                        tag = "视频" if c.is_video else "非视频"
-                        logger.info("[成人·%s] %s -> %s (成人分=%d, 视频分=%d, %s)",
-                                    tag, c.name, url, c.adult_score, c.video_score, c.reasons)
+                if result.network_error:
+                    _stat(host)["fail"] += 1
+                    consecutive_failures += 1
+                    if consecutive_failures >= config.MAX_CONSECUTIVE_FAILURES:
+                        network_pauses += 1
+                        if network_pauses > config.MAX_NETWORK_PAUSES:
+                            logger.error("连续断网 %d 次，放弃本次运行，已保存断点", network_pauses)
+                            aborted = True
+                            save_checkpoint(_current_state())
+                            break
+                        logger.warning(
+                            "疑似断网：连续 %d 次抓取失败，暂停 %d 秒后重试（第 %d/%d 次）",
+                            consecutive_failures, config.NETWORK_PAUSE,
+                            network_pauses, config.MAX_NETWORK_PAUSES,
+                        )
+                        await asyncio.sleep(config.NETWORK_PAUSE)
+                        consecutive_failures = 0
                     else:
-                        logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
-                                     url, c.adult_score, c.video_score)
+                        logger.warning("抓取失败（网络）：%s", url)
+                    continue
 
-                    # 链式扩展：成人页的链接更可能是成人内容 -> 优先抓取（滚雪球）
-                    if depth_limit is None or depth < depth_limit:
-                        for link in extract_links(soup, url):
-                            if is_crawlable(link):
-                                enqueue(link, depth + 1, high_priority=c.is_adult)
+                consecutive_failures = 0
 
-                if aborted:
-                    break
+                if result.html is None:
+                    _stat(host)["fail"] += 1
+                    logger.debug("[跳过] %s", url)
+                    continue
 
-                # 周期性保存断点
-                if processed % config.CHECKPOINT_INTERVAL == 0:
-                    save_checkpoint(_current_state())
+                soup = BeautifulSoup(result.html, config.HTML_PARSER)
+                c = classify(url, soup)
 
-                # 每批之间休息一下，避免给目标服务器造成过大压力
-                time.sleep(config.REQUEST_DELAY)
+                st = _stat(host)
+                st["fetched"] += 1
+                if c.is_adult:
+                    st["adult"] += 1
+                if c.adult_score == 0:
+                    st["zero"] += 1
+
+                if c.is_adult:
+                    adult_sites[c.name] = url
+                    adult_meta[url] = {
+                        "adult_score": c.adult_score,
+                        "video_score": c.video_score,
+                        "is_video": c.is_video,
+                    }
+                    adult_titles.append(c.name)
+                    tag = "视频" if c.is_video else "非视频"
+                    logger.info("[成人·%s] %s -> %s (成人分=%d, 视频分=%d, %s)",
+                                tag, c.name, url, c.adult_score, c.video_score, c.reasons)
+                else:
+                    logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
+                                 url, c.adult_score, c.video_score)
+
+                # 链式扩展：成人页的链接更可能是成人内容 -> 优先抓取（滚雪球）
+                if depth_limit is None or depth < depth_limit:
+                    for link in extract_links(soup, url):
+                        if is_crawlable(link):
+                            enqueue(link, depth + 1, high_priority=c.is_adult)
+
+            if aborted:
+                break
+
+            # 周期性保存断点
+            if processed % config.CHECKPOINT_INTERVAL == 0:
+                save_checkpoint(_current_state())
+
+            # 每批之间休息一下，避免给目标服务器造成过大压力
+            await asyncio.sleep(config.REQUEST_DELAY)
 
     except KeyboardInterrupt:
         logger.warning("收到 Ctrl+C，正在保存断点后退出…")
         aborted = True
         save_checkpoint(_current_state())
+    finally:
+        await session.close()
 
     stats = {
         "pages_crawled": processed,

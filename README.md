@@ -16,7 +16,7 @@
   2. 第二层：视频信号达标 → 给成果打「视频站」标签，供二次筛选，不剔除成果。
 - **链式抓取 + 防循环**：BFS 抓取；成人页外链优先抓。URL 规范化 + 去重集合，避免 A→B→A。
 - **默认 5 层 / 可无限层**：默认写死 5 层；`UNLIMITED_DEPTH=True` 即爬到底。
-- **多线程并发**：ThreadPoolExecutor 并发抓取 + 连接复用，比串行快约 10 倍（可控并发数）。
+- **异步并发**：asyncio + aiohttp 高并发抓取，轻松支撑上百并发连接，比线程版更快。
 - **多端 UA 轮换 + 快速解析**：PC / iPhone / Android 的 User-Agent 随机轮换，命中移动端站点；lxml 解析器提速 2~5 倍。
 - **日志子系统**：logging 分级输出到控制台 + 滚动文件（`output/crawler.log`）。
 - **网络鲁棒性**：瞬时失败自动重试退避；连续失败判定断网后暂停重试；断点续爬，断网/崩溃不丢结果。
@@ -47,7 +47,7 @@ adult-crawler/
 │   ├── checkpoint.py      # 断点续爬（状态落盘 / 恢复）
 │   ├── dead.py            # 死链清理（失败计数 / 排除）
 │   ├── seeder.py          # 种子生成（搜索引擎）
-│   ├── fetcher.py         # HTTP 抓取
+│   ├── fetcher.py         # 异步 HTTP 抓取（aiohttp）
 │   ├── extractor.py       # 链接提取 + URL 规范化（防循环）
 │   ├── classifier.py      # 两层识别（成人 + 视频）
 │   ├── engine.py          # BFS 主循环
@@ -66,7 +66,7 @@ adult-crawler/
 pip install -r requirements.txt
 ```
 
-依赖：`requests`、`beautifulsoup4`、`jieba`、`lxml`。
+依赖：`requests`、`beautifulsoup4`、`jieba`、`lxml`、`aiohttp`。
 
 ## 运行
 
@@ -127,7 +127,7 @@ python main.py
 | `ADULT_THRESHOLD` | `5` | 第一层：成人内容阈值 |
 | `VIDEO_THRESHOLD` | `4` | 第二层：视频站标签阈值 |
 | `AUTO_COMMIT` | `True` | 运行结束自动 git 提交成果物 |
-| `CONCURRENCY` | `16` | 并发抓取线程数（越高越快，也越伤服务器） |
+| `CONCURRENCY` | `64` | 异步并发连接数（越高越快，也越伤服务器） |
 | `REQUEST_DELAY` | `0.15` | 每批抓取间隔（秒） |
 | `SEARCH_CONCURRENCY` | `6` | 种子搜索并发数 |
 | `MIN_BLOCK_OCCURRENCE` | `3` | 域名抓取次数达该值且始终无成人信号，则加入排除名单 |
