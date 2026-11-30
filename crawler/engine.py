@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""爬取引擎：异步 BFS 收集域名（不做内容判断）+ 去重防循环 + 白名单跳过 + 断网看门狗 + 断点续爬。"""
+"""爬取引擎：异步 BFS 收集域名（不判断）+ 去重 + 白名单跳过 + 断网看门狗 + 断点续爬。"""
 
 import asyncio
 import logging
@@ -17,10 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 async def collect(seed_urls, white_domains, depth, checkpoint=None):
-    """链式爬取并收集域名（不做判断）。返回 (collected, stats, aborted)。
-
-    collected: {domain: {"name": 代表页标题, "url": 代表 URL}}
-    """
+    """链式爬取并收集域名（不做判断）。返回 (collected, stats, aborted)。"""
     if checkpoint:
         frontier = deque(checkpoint["frontier"])
         seen = set(checkpoint["seen"])
@@ -95,17 +92,17 @@ async def collect(seed_urls, white_domains, depth, checkpoint=None):
                         await asyncio.sleep(config.NETWORK_PAUSE)
                         consecutive_failures = 0
                     else:
-                        logger.warning("抓取失败（网络）：%s", url)
+                        logger.warning("抓取失败（%s）：%s", result.error, url)
                     continue
 
                 consecutive_failures = 0
 
                 if result.html is None:
+                    logger.debug("跳过（%s）：%s", result.error, url)
                     continue
 
                 per_domain_fetched[host] = per_domain_fetched.get(host, 0) + 1
 
-                # 解析：只在需要标题（首次见该域名）或需要提取链接（未到层数上限）时做
                 soup = None
                 title = ""
                 links = []
@@ -133,12 +130,15 @@ async def collect(seed_urls, white_domains, depth, checkpoint=None):
                 save_checkpoint(_state())
             await asyncio.sleep(config.REQUEST_DELAY)
 
-    except KeyboardInterrupt:
-        logger.warning("收到 Ctrl+C，保存断点后退出")
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        logger.warning("收到退出指令，保存断点后退出")
         aborted = True
         save_checkpoint(_state())
     finally:
-        await session.close()
+        try:
+            await session.close()
+        except (Exception, asyncio.CancelledError):
+            pass
 
     stats = {"pages_crawled": processed, "collected": len(collected), "depth": depth}
     return collected, stats, aborted

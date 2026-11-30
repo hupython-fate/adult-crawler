@@ -1,0 +1,130 @@
+PS C:\Users\13766\adult-crawler> python main.py                                                                                         
+2026-11-30 20:57:02 [INFO] __main__: ============================================================
+2026-11-30 20:57:02 [INFO] __main__: 链式成人网站发现爬虫
+2026-11-30 20:57:02 [INFO] __main__: ============================================================
+递归层数（回车默认 5，范围 2-1000）: 
+2026-11-30 20:57:04 [INFO] __main__: 黑名单（成人站）2 个，白名单（非成人站）291 个
+2026-11-30 20:57:04 [INFO] __main__: 载入种子关键词 21 个
+2026-11-30 20:57:04 [INFO] crawler.seeder: [关键词] 成人导航 -> 0 个结果
+2026-11-30 20:57:04 [INFO] crawler.seeder: [关键词] 色情导航 -> 0 个结果
+2026-11-30 20:57:04 [INFO] crawler.seeder: [关键词] 成人网站大全 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人网站 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人视频 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人电影 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人动漫 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人直播 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 色情网站 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 色情视频 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] av电影 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 成人论坛 -> 0 个结果
+2026-11-30 20:57:05 [INFO] crawler.seeder: [关键词] 视频 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 成人 -> 10 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 美女 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 动画 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 游民 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 星空 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 3dm -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 单机 -> 0 个结果
+2026-11-30 20:57:06 [INFO] crawler.seeder: [关键词] 游戏 -> 0 个结果
+2026-11-30 20:57:06 [INFO] __main__: 种子总数：11（关键词 9 + 黑名单 2）
+2026-11-30 20:57:07 [INFO] __main__: 检测到断点，续爬
+2026-11-30 20:57:07 [INFO] crawler.engine: 收集层数：5
+2026-11-30 20:57:07 [INFO] crawler.engine: 并发数：64
+2026-11-30 20:57:07 [INFO] crawler.engine: 白名单域名：291 个
+2026-11-30 20:57:07 [INFO] crawler.engine: 从断点续爬：已抓 4106 页，已收集 639 个域名
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/local/20261130/f7487b9c348a429f9a2bd4a59f205267/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20261128/196b75ca3ae2499ea13f74ddfc9a3ba6/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/local/20261130/1a46e1948e6a4db38485eb30e8c92f08/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/fortune/20261130/80f71c67e75f442fbcd76f4b38e9efc5/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/sports/20261130/0f200f2f1c55460caa6e900d03c76de5/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20261129/31507820e4bb4df89ae550cc61c402e7/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20261129/7b7fd1f31faf4abba9e0c2c4aba6122b/c.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/depthobserve/xhqmj.html
+2026-11-30 20:57:14 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/comments/zzrsdzg/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/dzzg/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/20261026/454427c116ba4fa78836dd7e0e510234/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/20261120/c0b2096daf534e2abbfffa5348369d1b/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/20261119/45c15f6959614958a1361e8f83987868/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/20261119/832fcde9022547b2b7f9da50b47048af/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/20261110/20e3d02cfd0747c7b6a6d9e00ebbdb17/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/digital/20261010/29b7dafcabdc409aa368f76567e53dfb/c.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/wzqhjszjc/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/czsl90zn/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/jd105zn/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/slhjxzqzjg/index.html
+2026-11-30 20:57:15 [INFO] crawler.engine: 进度：已抓取 4150 页，已收集 640 个域名
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/slgqg/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/kjsww/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=23d30af9f1fb4fe4af41578e21bbd63b
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/rmzh80zn/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zhzt/sdrw/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/talking/dgys/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/2026zlggtzhyjq/index.html
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=6a0fb274d3e64e748c9234c0339b9be9&
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=8c6f11daa5d341d092acefa90695fc09&
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=0d1785e7e1f845569c6c2b007ef8d80b&
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=54a082349cf24a61af8bd92cc4926ea0
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=f0e12a7fe74847779ce92060b3d7eb04&
+2026-11-30 20:57:15 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/indexPc.html?articleId=2e6046f353184711a378901f1979475b&
+2026-11-30 20:57:15 [WARNING] crawler.engine: 疑似断网：暂停 30 秒后重试（第 1/3 次）
+2026-11-30 20:57:45 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/index.html?articleId=d3ed51c3b39d4cdc822a02461b4c9b71&
+2026-11-30 20:57:45 [WARNING] crawler.engine: 抓取失败（网络）：https://my-h5news.app.xinhuanet.com/h5/specialTopic/indexPc.html?articleId=d6ab27f307254e27bad7523e1f942a77&
+2026-11-30 20:57:45 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/2026hlzgx/index.html
+2026-11-30 20:57:45 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/zt/mlzgx/index.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20261128/e9120a5b8d7c4dc281e149c18c3b73ff/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/video/20261108/15a48141dc4a4b52ac7eaf78f3245f62/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/government/20261124/7c4abf32b1ff4ece94c64571e170b5be/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/money/20261108/df8c2f11a4674841ab7afe465fdc9fd5/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/talking/20261106/d3f901eb3e26421fad739c77154a448e/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20260930/1edd2e647ddb40d4bc7dab71c1b7303a/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/comments/20261125/91527f45227142a6aa9c30102da16f89/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/comments/20261113/90e69c8595c44005b00e5995ee390ae2/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/comments/20261111/6f4948da33414ec8b9f67573e609af96/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/comments/20261108/c0ecaccf7d074edbb2d278e92820da09/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20261111/5e1ea897a3074d669be36d0e5af802e9/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/politics/20261023/ccf52aabf0bc4d7fb972df57388e1eec/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/ci/20261015/55df588cd26f49c8a17474d6cafa50c6/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/fortune/20261010/6fef8ec34c794c188e42a8f67ae1cb14/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/fortune/20260930/cb629be48b99463b87b313744a45a4b6/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/fortune/20260923/b22d144dab1f450297f38768eabbe5cb/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20261116/9612ddbdd0304e4098a1017494b08252/c.html
+2026-11-30 20:57:53 [INFO] crawler.engine: 进度：已抓取 4200 页，已收集 640 个域名
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20261109/18ea3344713d467eb2b49739c4d62034/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20261023/b82814a9491643e5904a944aaf34a3d9/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20260929/b419d122cfb4445e9cabed6f68462625/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20260922/c4a5b0906f3f451c8d773e2edbfe3b0e/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/world/20260916/3e309ed6aadf4ecab00d1a7b846e21bc/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/talking/index.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/talking/20261124/1130636923734119ae3706af1e3ee4ee/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 抓取失败（网络）：https://www.news.cn/talking/20261126/4096031b8ba2435a9d58ede1d331ab00/c.html
+2026-11-30 20:57:53 [WARNING] crawler.engine: 疑似断网：暂停 30 秒后重试（第 2/3 次）
+Traceback (most recent call last):
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\runners.py", line 128, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\base_events.py", line 724, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "C:\Users\13766\adult-crawler\crawler\engine.py", line 95, in collect
+    await asyncio.sleep(config.NETWORK_PAUSE)
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\tasks.py", line 725, in sleep
+    return await future
+           ^^^^^^^^^^^^
+asyncio.exceptions.CancelledError
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\13766\adult-crawler\main.py", line 122, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\13766\adult-crawler\main.py", line 71, in main
+    collected, stats, aborted = asyncio.run(collect([], white, depth, checkpoint=checkpoint))
+                                ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\runners.py", line 205, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\runners.py", line 133, in run
+    raise KeyboardInterrupt()
+KeyboardInterrupt
+PS C:\Users\13766\adult-crawler> 
