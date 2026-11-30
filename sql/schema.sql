@@ -14,11 +14,12 @@ CREATE TABLE IF NOT EXISTS runs (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sites (
-    id      INT AUTO_INCREMENT PRIMARY KEY,
-    run_id  INT           NOT NULL,
-    name    VARCHAR(255),
-    url     VARCHAR(512)  NOT NULL,
-    score   INT,
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    run_id      INT           NOT NULL,
+    name        VARCHAR(255),
+    url         VARCHAR(512)  NOT NULL,
+    adult_score INT,
+    video_score INT,
     INDEX idx_run_id (run_id),
     CONSTRAINT fk_sites_run FOREIGN KEY (run_id)
         REFERENCES runs (id) ON DELETE CASCADE

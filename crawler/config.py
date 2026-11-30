@@ -21,12 +21,31 @@ SEARCH_ENGINE = "bing"       # "bing" 或 "baidu"
 SEARCH_RESULT_COUNT = 20
 
 # ---- 识别打分 ----
-THRESHOLD = 5
+ADULT_THRESHOLD = 5   # 成人信号阈值
+VIDEO_THRESHOLD = 4   # 视频信号阈值；两者同时达标才算「成人视频站」
 SIGNAL_WEIGHTS = {"url": 3, "title": 3, "meta": 2, "heading": 2, "body": 1}
+
+# 成人内容检测词（URL / 标题 / meta / 正文）
 DETECT_KEYWORDS = [
     "porn", "xxx", "adult", "sex", "hentai", "jav", "nsfw", "18+",
     "18禁", "成人", "色情", "黄色", "黄片", "福利",
 ]
+
+# 视频网址路径段：命中说明该页很可能是视频播放/详情页
+VIDEO_URL_SEGMENTS = (
+    "videoplay", "vodplay", "video", "play", "vod", "movie",
+    "detail", "watch", "shipin",
+)
+
+# 视频内容关键词：命中说明该页是视频站而非文章/图片站
+VIDEO_CONTENT_KEYWORDS = [
+    "播放", "视频", "在线观看", "在线播放", "高清", "中文字幕", "无码", "有码",
+    "片长", "时长", "上映", "更新", "集数", "线路", "播放器", "m3u8", ".mp4",
+    "vodplay", "videoplay",
+]
+
+# ---- 成果物版本管理 ----
+AUTO_COMMIT = True       # 每次运行结束后，把 output/ 与 keywords.json 提交到 git
 
 # ---- 路径 ----
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
