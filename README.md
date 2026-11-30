@@ -21,6 +21,7 @@
 - **日志子系统**：logging 分级输出到控制台 + 滚动文件（`output/crawler.log`）。
 - **网络鲁棒性**：瞬时失败自动重试退避；连续失败判定断网后暂停重试；断点续爬，断网/崩溃不丢结果。
 - **算法去重**：站内页面上限、种子域名去重、死链清理，逐步减少无效抓取。
+- **多语言扩展**：核心用 Python；另附独立 Java 复核工具，用不同 HTTP 栈交叉校验成果 URL。
 - **种子自进化（双通道）**：
   1. 已发现的网址存入数据库，下一次运行自动作为种子（URL 通道）；
   2. 关键词文件 `keywords.json` 每次运行后回写高频词 top3（词通道）。
@@ -54,6 +55,8 @@ adult-crawler/
 │   └── keywords.py        # 关键词加载 + 自进化
 ├── sql/
 │   └── schema.sql         # 等价的 MySQL 建表语句（迁移用）
+├── tools/
+│   └── UrlChecker.java    # Java 复核工具（独立 HTTP 栈交叉校验 URL）
 └── output/                # 运行产物（JSON 纳入版本管理，DB 忽略）
 ```
 
@@ -187,6 +190,28 @@ SQLite 中两张表：
 - `seen` 集合记录所有已入队 URL 的**规范化形式**，同一页面不会重复入队；
 - `normalize_url()` 统一：小写主机名、去默认端口、去锚点、去尾部斜杠、去跟踪参数；
 - 因此 `http://A.com`、`http://a.com:80`、`http://A.com/#x` 会被视为同一页面，A→B→A 不死循环。
+
+## 多语言：Java 复核工具（tools/UrlChecker.java）
+
+核心爬虫用 Python（网络 I/O + 解析，最合适）；另提供一个**独立实现的 Java 复核工具**，
+用完全不同的 HTTP 栈（JDK 内置 `HttpClient`）对爬虫产出的 URL 做二次校验：
+
+- 自动读取 `output/*.json` 里记录的所有网址（或传入 URL 列表文件）；
+- 以 Android 移动端 User-Agent 并发请求，跟随重定向，报告最终落地 URL、HTTP 状态；
+- 用于交叉验证：有些站点会屏蔽 Python 的请求头/UA，却对 Java 的请求放行。
+
+编译运行（在项目根目录，需 JDK，无第三方依赖）：
+
+```bash
+javac tools/UrlChecker.java
+java -cp tools UrlChecker           # 自动扫 output/*.json
+java -cp tools UrlChecker urls.txt  # 或指定「每行一个 URL」的列表文件
+```
+
+> 关于 C/C++：本机未安装 C/C++ 编译器；且本爬虫的瓶颈是网络 I/O（占 99%），
+> 当前规模（约 15 个关键词、千页级）下 C/C++ 热点（如 Aho-Corasick、Bloom filter）
+> 不会带来可感知的提速，故不为了「看起来多语言」而硬塞无用组件。
+> Android 应用需 Android SDK，属另一个项目，此处不展开。
 
 ## 边界
 

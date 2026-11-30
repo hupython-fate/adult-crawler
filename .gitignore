@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 
+# Java
+*.class
+
 # 虚拟环境
 .venv/
 venv/
