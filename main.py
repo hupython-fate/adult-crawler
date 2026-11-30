@@ -2,34 +2,42 @@
 """
 程序入口：python main.py
 
-爬取全程无输入（自动运行）；爬完后可选择性进入交互式数据查询。
-
-编排流程：
-    步骤 0  配置日志 + 初始化数据库 + 载入排除名单 / 死链 / 断点
-    步骤 1  历史成果 + 关键词搜索生成种子
-    步骤 2  异步链式抓取 + 两层筛选
-    步骤 3  结果写入数据库（去重）+ 带时间戳 JSON
-    步骤 4  关键词 / 排除名单 / 死链自进化
-    步骤 5  交互式数据查询（可选）
+流程：问层数 -> 爬取收集域名（不判断）-> 域名去重入库 -> 对照黑白名单过滤
+      -> 人工判断（黑/白/灰）-> 从黑名单提取关键词 -> 查询菜单。
 """
 
 import asyncio
 import logging
-import time
 
 from crawler import config
 from crawler.logger import setup_logging
 from crawler.keywords import load_seed_keywords, extract_top_terms, evolve
 from crawler.seeder import generate_seeds
-from crawler.engine import run
-from crawler.extractor import host_of
-from crawler.blocklist import load_blocklist, save_blocklist, select_new_blocks
-from crawler.dead import load_dead, save_dead, dead_domains, update_dead
+from crawler.engine import collect
 from crawler.checkpoint import load_checkpoint, clear_checkpoint
-from crawler.storage import init_db, get_existing_urls, load_previous_urls, write_json, save_run, commit_results
-from crawler.query import interactive
+from crawler.storage import (
+    init_db, load_black, load_white, save_collected, list_domains,
+    count_stats, write_json, commit_results, now_str,
+)
+from crawler.query import interactive, review_gray
 
 logger = logging.getLogger(__name__)
+
+
+def ask_depth():
+    """询问递归层数：回车默认 5，范围 2~1000。"""
+    try:
+        s = input("递归层数（回车默认 5，范围 2-1000）: ").strip()
+    except EOFError:
+        return config.DEFAULT_DEPTH
+    if not s:
+        return config.DEFAULT_DEPTH
+    try:
+        d = int(s)
+    except ValueError:
+        logger.warning("输入无效，使用默认 %d", config.DEFAULT_DEPTH)
+        return config.DEFAULT_DEPTH
+    return max(config.MIN_DEPTH, min(config.MAX_DEPTH_CAP, d))
 
 
 def main():
@@ -38,90 +46,75 @@ def main():
     logger.info("链式成人网站发现爬虫")
     logger.info("=" * 60)
 
-    # 步骤 0：初始化数据库（含迁移）+ 载入排除名单 / 死链
     conn = init_db()
-    blocked = load_blocklist(conn)
-    logger.info("载入排除名单 %d 个域名", len(blocked))
 
-    strikes = load_dead(conn)
-    dead = dead_domains(strikes)
-    if dead:
-        logger.info("载入死链名单 %d 个域名", len(dead))
+    # 1) 询问层数
+    depth = ask_depth()
 
-    seed_hosts = set()
+    # 2) 加载黑白名单
+    black = load_black(conn)
+    white = load_white(conn)
+    logger.info("黑名单（成人站）%d 个，白名单（非成人站）%d 个", len(black), len(white))
 
-    # 检测断点：有则续爬（跳过搜索），无则全新开始
+    # 3) 种子：关键词搜索 + 黑名单域名
+    seed_keywords = load_seed_keywords()
+    logger.info("载入种子关键词 %d 个", len(seed_keywords))
+    searched = generate_seeds(seed_keywords)
+    black_seeds = [(d if d.startswith("http") else "https://" + d) for d in black]
+    seed_urls = list(searched) + black_seeds
+    logger.info("种子总数：%d（关键词 %d + 黑名单 %d）", len(seed_urls), len(searched), len(black))
+
+    # 4) 爬取收集域名（不判断）
     checkpoint = load_checkpoint()
     if checkpoint:
-        logger.info("检测到断点文件，将从上次中断处继续")
-        adult_meta, adult_titles, stats, domain_stats, aborted = asyncio.run(
-            run([], blocked=blocked, checkpoint=checkpoint))
+        logger.info("检测到断点，续爬")
+        collected, stats, aborted = asyncio.run(collect([], white, depth, checkpoint=checkpoint))
     else:
-        # 步骤 1：历史成果（去重 + 排除死链）作为种子
-        prev_urls = load_previous_urls(conn)
-        seed_hosts = {host_of(u) for u in prev_urls}
-        logger.info("从历史结果载入种子网址 %d 个", len(prev_urls))
+        collected, stats, aborted = asyncio.run(collect(seed_urls, white, depth))
 
-        seed_keywords = load_seed_keywords()
-        logger.info("载入种子关键词 %d 个", len(seed_keywords))
-        logger.info("== 第 1 步：搜索生成种子网址 ==")
-        searched = generate_seeds(seed_keywords)
-        time.sleep(config.REQUEST_DELAY)
-        logger.info("搜索得到 %d 个候选种子", len(searched))
-
-        seeds = list(searched) + [u for u in prev_urls if u not in searched]
-        logger.info("合并后种子总数：%d（关键词优先）", len(seeds))
-
-        # 步骤 2：异步链式抓取
-        logger.info("== 第 2 步：链式抓取与识别 ==")
-        adult_meta, adult_titles, stats, domain_stats, aborted = asyncio.run(
-            run(seeds, blocked=blocked))
-
-    # 步骤 3：落地（数据库去重 + 不重复的新候选名单 JSON）
-    existing = get_existing_urls(conn)
-    new_urls = {url for url in adult_meta if url not in existing}
-    json_file, run_time = write_json(adult_meta, stats, new_urls, aborted=aborted)
-    save_run(conn, run_time, adult_meta, stats, json_file)
+    # 5) 去重入库（黑/白已有则跳过，其余作灰名单）
+    new_count = save_collected(conn, collected)
+    run_time = now_str()
+    json_file = write_json(collected, run_time)
 
     if aborted:
-        logger.warning("本次运行因网络问题中断，已保存断点与部分成果，下次运行将自动续爬")
+        logger.warning("运行中断，已保存断点与部分域名")
     else:
-        # 步骤 4：自进化
-        top_terms = extract_top_terms(adult_titles, top_n=3)
-        added = evolve(top_terms)
-        logger.info("关键词自进化：%s", "新增 " + str(added) if added else "本轮无新增")
-
-        new_blocks = [d for d in select_new_blocks(domain_stats) if d not in blocked]
-        if new_blocks:
-            blocked |= set(new_blocks)
-            save_blocklist(conn, blocked)
-            logger.info("排除名单新增 %d 个非目标域名：%s", len(new_blocks), new_blocks)
-        else:
-            logger.info("排除名单本轮无新增")
-
-        update_dead(strikes, seed_hosts, domain_stats)
-        save_dead(conn, strikes)
-
         clear_checkpoint()
 
-    commit_results(run_time, stats["adult_count"], stats["video_count"])
+    logger.info("本次收集 %d 个域名，新增 %d 个", len(collected), new_count)
+    logger.info("JSON 快照：%s", json_file)
 
-    logger.info("=" * 60)
-    logger.info("本次运行时间：%s", run_time)
-    logger.info("抓取页面：%d", stats["pages_crawled"])
-    logger.info("成人候选：%d（本次新发现 %d 个，其中疑似视频站 %d）", stats["adult_count"], len(new_urls), stats["video_count"])
-    logger.info("JSON 已写入：%s", json_file)
-    logger.info("数据库：%s", config.DB_FILE)
-    logger.info("=" * 60)
-
-    # 步骤 5：交互式查询（可选）
+    # 6) 人工判断（灰名单 -> 黑/白）
     try:
-        ans = input("\n是否进入数据查询？(y/N): ").strip().lower()
+        ans = input("\n是否现在进行人工判断？(Y/n): ").strip().lower()
+    except EOFError:
+        ans = ""
+    if ans != "n":
+        review_gray(conn)
+
+    # 7) 从黑名单提取关键词
+    titles = [r[1] for r in list_domains(conn, "black") if r[1]]
+    top = extract_top_terms(titles, top_n=3)
+    added = evolve(top)
+    logger.info("关键词自进化：%s", "新增 " + str(added) if added else "无新增")
+
+    # 8) 查询菜单
+    try:
+        ans = input("\n是否查看数据？(y/N): ").strip().lower()
     except EOFError:
         ans = ""
     if ans == "y":
         interactive(conn)
 
+    # 9) 汇总
+    s = count_stats(conn)
+    logger.info("=" * 60)
+    logger.info("黑名单（成人站）：%d，白名单（非成人站）：%d，灰名单（待判断）：%d",
+                s["black"], s["white"], s["gray"])
+    logger.info("=" * 60)
+
+    commit_results(run_time, new_count)
     conn.close()
 
 
