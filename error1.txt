@@ -1,0 +1,26 @@
+PS C:\Users\13766\adult-crawler> python main.py
+2026-11-30 19:06:17 [INFO] __main__: ============================================================
+2026-11-30 19:06:17 [INFO] __main__: 链式成人网站发现爬虫
+2026-11-30 19:06:17 [INFO] __main__: ============================================================
+2026-11-30 19:06:17 [INFO] crawler.storage: 检测到旧版 sites 表，正在去重迁移…
+Traceback (most recent call last):
+  File "C:\Users\13766\adult-crawler\main.py", line 127, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\13766\adult-crawler\main.py", line 42, in main
+    conn = init_db()
+  File "C:\Users\13766\adult-crawler\crawler\storage.py", line 118, in init_db
+    _migrate(conn)
+    ~~~~~~~~^^^^^^
+  File "C:\Users\13766\adult-crawler\crawler\storage.py", line 64, in _migrate
+    conn.execute("""
+    ~~~~~~~~~~~~^^^^
+        CREATE TABLE sites_new (
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<9 lines>...
+        )
+        ^
+    """)
+    ^^^^
+sqlite3.OperationalError: table sites_new already exists
+PS C:\Users\13766\adult-crawler> 

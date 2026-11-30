@@ -57,10 +57,12 @@ def _timestamp_tag():
 
 
 def _migrate(conn):
-    """旧版 sites 表（含 run_id、按次写入）-> 新版（按 url 去重）。"""
+    """兼容迁移：旧版 sites 表 -> 按 url 去重的新表；runs 表补 video_count 列。"""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)").fetchall()]
-    if "run_id" in cols and "confirmed_count" not in cols:
+    if "confirmed_count" not in cols:
         logger.info("检测到旧版 sites 表，正在去重迁移…")
+        # 清理上次迁移可能残留的临时表（幂等，防止 sites_new 已存在报错）
+        conn.execute("DROP TABLE IF EXISTS sites_new")
         conn.execute("""
             CREATE TABLE sites_new (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,15 +76,26 @@ def _migrate(conn):
                 confirmed_count INTEGER DEFAULT 1
             )
         """)
-        conn.execute("""
+        # 根据旧表实际有的列动态选择，避免引用不存在的列报错
+        adult_sel = "MAX(adult_score)" if "adult_score" in cols else ("MAX(score)" if "score" in cols else "0")
+        video_sel = "MAX(video_score)" if "video_score" in cols else "0"
+        is_video_sel = "MAX(is_video)" if "is_video" in cols else "0"
+        conn.execute(f"""
             INSERT OR IGNORE INTO sites_new
                 (name, url, adult_score, video_score, is_video, first_seen, last_seen, confirmed_count)
-            SELECT MAX(name), url, MAX(adult_score), MAX(video_score), MAX(is_video), '', '', COUNT(*)
+            SELECT MAX(name), url, {adult_sel}, {video_sel}, {is_video_sel}, '', '', COUNT(*)
             FROM sites WHERE url IS NOT NULL GROUP BY url
         """)
         conn.execute("DROP TABLE sites")
         conn.execute("ALTER TABLE sites_new RENAME TO sites")
-        conn.commit()
+
+    # runs 表旧版没有 video_count 列，补上
+    run_cols = [r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()]
+    if "video_count" not in run_cols:
+        conn.execute("ALTER TABLE runs ADD COLUMN video_count INTEGER")
+        logger.info("已为 runs 表补充 video_count 列")
+
+    conn.commit()
 
 
 def _import_json(conn):
