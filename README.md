@@ -1,8 +1,8 @@
-# 链式成人视频网站发现爬虫（教学项目）
+# 链式成人网站发现爬虫（教学项目）
 
 一个**无输入、纯命令行**的链式爬虫：启动后自动用关键词 + 历史结果生成种子网址，
-逐层抓取，**识别并只记录成人视频网站**（过滤掉文章页、图片页），把结果写入带时间戳
-的 JSON 文件、存入本地 SQLite 数据库，并自动提交到 git。
+逐层抓取，**第一层筛选出成人内容作为成果，第二层给成果打「是否视频站」标签**，
+把结果写入带时间戳的 JSON、存入本地 SQLite 数据库，并自动提交到 git。
 
 > 用途说明：本项目为「高级爬虫开发实战」课程作业，仅做**发现、识别、记录**，
 > 不下载或存储任何图片、视频或用户数据。请遵守目标网站 robots 约定，礼貌抓取。
@@ -11,7 +11,9 @@
 
 - **无输入**：无需命令行参数、无需任何人工输入，`python main.py` 一键运行。
 - **纯命令行**：非 GUI 程序，全程日志输出到终端。
-- **视频站过滤**：目标 = 「成人」且「视频」双信号达标；文章链接、图片链接不记录。
+- **两层筛选**：
+  1. 第一层：成人信号达标 → 记录为「成果」（成人内容，含导航站 / 图集 / 文章等）；
+  2. 第二层：视频信号达标 → 给成果打「视频站」标签，供二次筛选，不剔除成果。
 - **链式抓取 + 防循环**：BFS 抓取；成人页外链优先抓。URL 规范化 + 去重集合，避免 A→B→A。
 - **默认 5 层 / 可无限层**：默认写死 5 层；`UNLIMITED_DEPTH=True` 即爬到底。
 - **种子自进化（双通道）**：
@@ -35,7 +37,7 @@ adult-crawler/
 │   ├── seeder.py          # 种子生成（搜索引擎）
 │   ├── fetcher.py         # HTTP 抓取
 │   ├── extractor.py       # 链接提取 + URL 规范化（防循环）
-│   ├── classifier.py      # 成人 + 视频双信号识别
+│   ├── classifier.py      # 两层识别（成人 + 视频）
 │   ├── engine.py          # BFS 主循环
 │   ├── storage.py         # JSON + SQLite 持久化 + git 提交
 │   └── keywords.py        # 关键词加载 + 自进化
@@ -72,22 +74,29 @@ python main.py
   "run_time": "2026-11-30 15:04:05",
   "pages_crawled": 123,
   "adult_count": 45,
+  "video_count": 30,
   "sites": {
-    "某某成人视频网": "https://example.com/play/123",
-    "另一个站点": "https://example2.com/vod/456"
+    "某某成人导航": "https://nav.example.com",
+    "某某成人视频网": "https://video.example.com/vod/1"
+  },
+  "video_sites": {
+    "某某成人视频网": "https://video.example.com/vod/1"
   }
 }
 ```
 
-## 识别逻辑：成人 + 视频双重信号
+- `sites`：第一层成果，所有成人内容（含导航站 / 图集 / 视频站等）；
+- `video_sites`：第二层筛选出的视频站子集。
 
-页面只有同时满足两个条件才被记录：
+## 识别逻辑（两层）
 
-- **成人信号**：URL / 标题 / meta / 标题标签 / 正文密度 加权打分 ≥ `ADULT_THRESHOLD`；
-- **视频信号**：URL 路径含视频段（`/play` `/vod` `/detail` 等）、存在 `<video>` 标签、
-  播放源指向 `m3u8/mp4`、含「播放 / 在线观看 / 片长 / 高清」等词 ≥ `VIDEO_THRESHOLD`。
+页面先过**成人信号**（URL / 标题 / meta / 标题标签 / 正文密度 加权打分 ≥ `ADULT_THRESHOLD`），
+达标即为成果；再对成果过**视频信号**（URL 路径含 `/play` `/vod` `/detail` 等、存在
+`<video>` 标签、播放源指向 `m3u8/mp4`、含「播放 / 在线观看 / 片长 / 高清」等词 ≥
+`VIDEO_THRESHOLD`），达标即打「视频站」标签。
 
-因此：讲色情的文章页、图片图集页会被 `[成人·非视频]` 过滤，不计入结果。
+因此：讲色情的文章、图集、导航站都会作为成果被记录，只是「是否视频站」标签不同；
+运行日志分别标注 `[成人·视频]` / `[成人·非视频]`。
 
 ## 配置（`crawler/config.py`）
 
@@ -97,8 +106,8 @@ python main.py
 | `UNLIMITED_DEPTH` | `False` | 改为 `True` 则无视层数，爬到底 |
 | `MAX_PAGES` | `1000` | 总页数安全阀，防无限爬 |
 | `SEARCH_ENGINE` | `"bing"` | 可改 `"baidu"` |
-| `ADULT_THRESHOLD` | `5` | 成人信号阈值 |
-| `VIDEO_THRESHOLD` | `4` | 视频信号阈值 |
+| `ADULT_THRESHOLD` | `5` | 第一层：成人内容阈值 |
+| `VIDEO_THRESHOLD` | `4` | 第二层：视频站标签阈值 |
 | `AUTO_COMMIT` | `True` | 运行结束自动 git 提交成果物 |
 | `REQUEST_DELAY` | `1.0` | 请求间隔（秒） |
 
@@ -106,8 +115,8 @@ python main.py
 
 SQLite 中两张表：
 
-- `runs`：每次运行一条记录（`run_time`、抓取页数、成人视频站数、JSON 文件路径）；
-- `sites`：每个站点一条记录（`run_id` 外键、`adult_score`、`video_score`）。
+- `runs`：每次运行一条记录（`run_time`、抓取页数、`adult_count`、`video_count`、JSON 路径）；
+- `sites`：每个站点一条记录（`run_id` 外键、`adult_score`、`video_score`、`is_video`）。
 
 迁移到 MySQL 只需三步（SQL 逻辑不变，均使用参数化查询）：
 
@@ -120,8 +129,8 @@ SQLite 中两张表：
 
 - **URL 通道**：每次发现的站点 URL 都写入 `sites` 表；下次运行 `load_previous_urls()`
   会读取它们作为种子，继续滚雪球式向外扩展。
-- **词通道**：`keywords.py` 用 jieba 对成人视频站标题分词，统计高频词，把 top3
-  回写到 `keywords.json`，让下一轮的搜索词更贴合真实站点。
+- **词通道**：`keywords.py` 用 jieba 对成果标题分词，统计高频词，把 top3 回写到
+  `keywords.json`，让下一轮的搜索词更贴合真实站点。
 
 ## 防循环机制
 

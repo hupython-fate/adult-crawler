@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS runs (
     run_time      VARCHAR(64)  NOT NULL,
     pages_crawled INT,
     adult_count   INT,
+    video_count   INT,
     json_file     VARCHAR(255)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS sites (
     url         VARCHAR(512)  NOT NULL,
     adult_score INT,
     video_score INT,
+    is_video    TINYINT(1),
     INDEX idx_run_id (run_id),
     CONSTRAINT fk_sites_run FOREIGN KEY (run_id)
         REFERENCES runs (id) ON DELETE CASCADE

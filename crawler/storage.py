@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS runs (
     run_time       TEXT    NOT NULL,
     pages_crawled  INTEGER,
     adult_count    INTEGER,
+    video_count    INTEGER,
     json_file      TEXT
 );
 
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS sites (
     url         TEXT    NOT NULL,
     adult_score INTEGER,
     video_score INTEGER,
+    is_video    INTEGER,
     FOREIGN KEY (run_id) REFERENCES runs(id)
 );
 """
@@ -57,46 +59,56 @@ def load_previous_urls(conn):
         return []
 
 
-def write_json(target_sites, target_scores, stats):
+def write_json(adult_sites, adult_meta, stats):
     """写带时间戳的 JSON，返回 (文件路径, 运行时间字符串)。"""
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
     run_time = now_str()
     path = os.path.join(config.OUTPUT_DIR, f"adult_sites_{_timestamp_tag()}.json")
+
+    # 第二层筛选：从成果中挑出「视频站」子集
+    video_sites = {
+        name: url for name, url in adult_sites.items()
+        if adult_meta.get(url, {}).get("is_video")
+    }
     payload = {
         "run_time": run_time,
         "pages_crawled": stats["pages_crawled"],
-        "adult_count": stats["adult_count"],
-        "sites": target_sites,   # {网站名: 网址}
+        "adult_count": stats["adult_count"],   # 第一层成果：成人内容总数
+        "video_count": stats["video_count"],   # 第二层筛选：其中的视频站数
+        "sites": adult_sites,                  # 所有成人内容 {名: 网址}
+        "video_sites": video_sites,            # 视频站子集 {名: 网址}
     }
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
     return path, run_time
 
 
-def save_to_db(conn, run_time, target_sites, target_scores, stats, json_file):
+def save_to_db(conn, run_time, adult_sites, adult_meta, stats, json_file):
     """把本次运行结果写入数据库（参数化 SQL 防注入），返回 run_id。"""
     cur = conn.execute(
-        "INSERT INTO runs (run_time, pages_crawled, adult_count, json_file) "
-        "VALUES (?, ?, ?, ?)",
-        (run_time, stats["pages_crawled"], stats["adult_count"], json_file),
+        "INSERT INTO runs (run_time, pages_crawled, adult_count, video_count, json_file) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (run_time, stats["pages_crawled"], stats["adult_count"],
+         stats["video_count"], json_file),
     )
     run_id = cur.lastrowid
-    for name, url in target_sites.items():
-        adult_score, video_score = target_scores.get(url, (0, 0))
+    for name, url in adult_sites.items():
+        meta = adult_meta.get(url, {})
         conn.execute(
-            "INSERT INTO sites (run_id, name, url, adult_score, video_score) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (run_id, name, url, adult_score, video_score),
+            "INSERT INTO sites (run_id, name, url, adult_score, video_score, is_video) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (run_id, name, url, meta.get("adult_score", 0),
+             meta.get("video_score", 0), 1 if meta.get("is_video") else 0),
         )
     conn.commit()
     return run_id
 
 
-def commit_results(run_time, adult_count):
+def commit_results(run_time, adult_count, video_count):
     """把本次成果物（output/*.json、keywords.json）提交到 git（可选）。"""
     if not config.AUTO_COMMIT:
         return
-    message = f"运行结果 {run_time}：发现 {adult_count} 个成人视频网站"
+    message = f"运行结果 {run_time}：发现 {adult_count} 个成人内容（{video_count} 个视频站）"
     try:
         subprocess.run(
             ["git", "add", "output", "keywords.json"],

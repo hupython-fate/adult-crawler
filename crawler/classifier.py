@@ -1,15 +1,21 @@
 # -*- coding: utf-8 -*-
-"""识别核心：成人信号 + 视频信号，两者叠加判定「目标 = 成人视频网站」。"""
+"""识别核心：成人信号（第一层成果筛选）+ 视频信号（第二层筛选/打标签）。
+
+两层逻辑：
+    第一层：成人信号达标 -> 判定为「成人内容」，记录为成果；
+    第二层：视频信号达标 -> 在成果之上打「视频站」标签，供二次筛选，
+            但不影响其是否被记录（成人但非视频，如导航站/图集，也会被记录）。
+"""
 
 from collections import namedtuple
 from urllib.parse import urlparse
 
 from . import config
 
-# 分类结果：是否目标 / 是否成人 / 是否视频 / 成人分 / 视频分 / 网站名 / 命中原因
+# 分类结果：是否成人内容 / 是否视频站 / 成人分 / 视频分 / 网站名 / 命中原因
 Classification = namedtuple(
     "Classification",
-    "is_target is_adult is_video adult_score video_score name reasons",
+    "is_adult is_video adult_score video_score name reasons",
 )
 
 
@@ -54,7 +60,7 @@ def _adult_score(url, soup):
 
 
 def _video_score(url, soup):
-    """视频站信号打分（用于过滤文章页、图片页）。"""
+    """视频站信号打分（用于二次筛选打标签）。"""
     score = 0
     reasons = []
 
@@ -109,16 +115,17 @@ def _video_score(url, soup):
 
 
 def classify(url, soup):
-    """综合判定：只有「成人」且「视频」同时达标，才是目标（成人视频网站）。"""
+    """两层判定：
+    - is_adult：成人内容达标（第一层，决定是否记录为成果）；
+    - is_video：视频站达标（第二层，只是给成果打标签，不剔除成果）。
+    """
     a_score, a_reasons = _adult_score(url, soup)
     v_score, v_reasons = _video_score(url, soup)
 
     is_adult = a_score >= config.ADULT_THRESHOLD
     is_video = v_score >= config.VIDEO_THRESHOLD
-    is_target = is_adult and is_video
-
     name = _title(soup) or urlparse(url).netloc
+
     return Classification(
-        is_target, is_adult, is_video, a_score, v_score, name,
-        a_reasons + v_reasons,
+        is_adult, is_video, a_score, v_score, name, a_reasons + v_reasons,
     )

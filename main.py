@@ -7,13 +7,13 @@
 
     步骤 1  初始化数据库，读取「上次发现的网址」作为种子        -> crawler/storage.py
     步骤 2  用「关键词」搜索，生成新的候选种子                   -> crawler/seeder.py
-    步骤 3  链式抓取 + 成人/视频双信号识别                       -> crawler/engine.py
+    步骤 3  链式抓取 + 两层筛选（成人成果 + 视频标签）           -> crawler/engine.py
     步骤 4  结果写入带时间戳的 JSON + SQLite 数据库              -> crawler/storage.py
     步骤 5  关键词自进化（高频词回写 keywords.json）             -> crawler/keywords.py
     步骤 6  成果物自动提交到 git                                -> crawler/storage.py
 
 建议学习顺序：main.py（本文件，看整体流程）-> engine.py（爬取主循环）
-           -> classifier.py（识别）-> extractor.py（防循环）-> 其余模块。
+           -> classifier.py（两层识别）-> extractor.py（防循环）-> 其余模块。
 """
 
 import time
@@ -29,7 +29,7 @@ from crawler.storage import (
 
 def main():
     print("=" * 60)
-    print("链式成人视频网站发现爬虫（无输入版）")
+    print("链式成人网站发现爬虫（无输入版）")
     print("=" * 60)
 
     # ---------------------------------------------------------------
@@ -56,35 +56,36 @@ def main():
     print(f"合并后种子总数：{len(seeds)}\n")
 
     # ---------------------------------------------------------------
-    # 步骤 3：链式抓取。BFS 逐层抓取，识别「成人视频网站」，
-    # 过滤文章页 / 图片页；默认 5 层，可在 config.py 改成无限层。
+    # 步骤 3：链式抓取。BFS 逐层抓取；第一层筛「成人内容」为成果，
+    # 第二层给成果打「视频站」标签。默认 5 层，config.py 可改无限层。
     # ---------------------------------------------------------------
     print("== 第 2 步：链式抓取与识别 ==\n")
-    target_sites, target_scores, target_titles, stats = run(seeds)
+    adult_sites, adult_meta, adult_titles, stats = run(seeds)
 
     # ---------------------------------------------------------------
     # 步骤 4：落地。写 JSON（带时间戳）+ 存 SQLite。
     # ---------------------------------------------------------------
-    json_file, run_time = write_json(target_sites, target_scores, stats)
-    run_id = save_to_db(conn, run_time, target_sites, target_scores, stats, json_file)
+    json_file, run_time = write_json(adult_sites, adult_meta, stats)
+    run_id = save_to_db(conn, run_time, adult_sites, adult_meta, stats, json_file)
     conn.close()
 
     # ---------------------------------------------------------------
-    # 步骤 5：关键词自进化。对目标站标题分词，高频词 top3 回写。
+    # 步骤 5：关键词自进化。对成果标题分词，高频词 top3 回写。
     # ---------------------------------------------------------------
-    top_terms = extract_top_terms(target_titles, top_n=3)
+    top_terms = extract_top_terms(adult_titles, top_n=3)
     added = evolve(top_terms)
     print(f"\n关键词自进化：{'新增 ' + str(added) if added else '本轮无新增'}")
 
     # ---------------------------------------------------------------
     # 步骤 6：把成果物提交到 git（可在 config.py 关掉 AUTO_COMMIT）。
     # ---------------------------------------------------------------
-    commit_results(run_time, stats["adult_count"])
+    commit_results(run_time, stats["adult_count"], stats["video_count"])
 
     # 汇总
     print("\n" + "=" * 60)
     print(f"本次运行时间：{run_time}")
-    print(f"抓取页面：{stats['pages_crawled']}，识别成人视频站：{stats['adult_count']}")
+    print(f"抓取页面：{stats['pages_crawled']}")
+    print(f"成人内容（成果）：{stats['adult_count']}，其中视频站：{stats['video_count']}")
     print(f"JSON 已写入：{json_file}")
     print(f"数据库记录 run_id={run_id}（{config.DB_FILE}）")
     print("=" * 60)
