@@ -2,6 +2,9 @@
 __pycache__/
 *.py[cod]
 
+# 调试用的报错日志
+error*.txt
+
 # Java
 *.class
 
