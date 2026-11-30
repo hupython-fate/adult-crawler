@@ -137,35 +137,40 @@ async def run(seed_urls, blocked=None, checkpoint=None):
                     logger.debug("[跳过] %s", url)
                     continue
 
-                soup = BeautifulSoup(result.html, config.HTML_PARSER)
-                c = classify(url, soup)
+                try:
+                    soup = BeautifulSoup(result.html, config.HTML_PARSER)
+                    c = classify(url, soup)
 
-                st = _stat(host)
-                st["fetched"] += 1
-                if c.is_adult:
-                    st["adult"] += 1
-                if c.adult_score == 0:
-                    st["zero"] += 1
+                    st = _stat(host)
+                    st["fetched"] += 1
+                    if c.is_adult:
+                        st["adult"] += 1
+                    if c.adult_score == 0:
+                        st["zero"] += 1
 
-                if c.is_adult:
-                    adult_meta[url] = {
-                        "name": c.name,
-                        "adult_score": c.adult_score,
-                        "video_score": c.video_score,
-                        "is_video": c.is_video,
-                    }
-                    adult_titles.append(c.name)
-                    tag = "视频" if c.is_video else "非视频"
-                    logger.info("[成人·%s] %s -> %s (成人分=%d, 视频分=%d, %s)",
-                                tag, c.name, url, c.adult_score, c.video_score, c.reasons)
-                else:
-                    logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
-                                 url, c.adult_score, c.video_score)
+                    if c.is_adult:
+                        adult_meta[url] = {
+                            "name": c.name,
+                            "adult_score": c.adult_score,
+                            "video_score": c.video_score,
+                            "is_video": c.is_video,
+                        }
+                        adult_titles.append(c.name)
+                        tag = "视频" if c.is_video else "非视频"
+                        logger.info("[成人·%s] %s -> %s (成人分=%d, 视频分=%d, %s)",
+                                    tag, c.name, url, c.adult_score, c.video_score, c.reasons)
+                    else:
+                        logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
+                                     url, c.adult_score, c.video_score)
 
-                if depth_limit is None or depth < depth_limit:
-                    for link in extract_links(soup, url):
-                        if is_crawlable(link):
-                            enqueue(link, depth + 1, high_priority=c.is_adult)
+                    if depth_limit is None or depth < depth_limit:
+                        for link in extract_links(soup, url):
+                            if is_crawlable(link):
+                                enqueue(link, depth + 1, high_priority=c.is_adult)
+                except Exception as e:
+                    # 单个页面解析/分类异常不应中断整个爬取
+                    _stat(host)["fail"] += 1
+                    logger.warning("处理页面异常（跳过）：%s -> %s", url, e)
 
             if aborted:
                 break

@@ -21,7 +21,10 @@ def normalize_url(url):
     u = urlparse(url)
     scheme = u.scheme.lower()
     host = (u.hostname or "").lower()
-    port = u.port
+    try:
+        port = u.port
+    except ValueError:
+        port = None   # 端口非法（如 http://h:abc/）时按无端口处理，避免崩溃
     if (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
         port = None
     netloc = host if port is None else f"{host}:{port}"
