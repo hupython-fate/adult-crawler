@@ -9,7 +9,7 @@
 
 ## 特点
 
-- **无输入**：无需命令行参数、无需任何人工输入，`python -m crawler` 一键运行。
+- **无输入**：无需命令行参数、无需任何人工输入，`python main.py` 一键运行。
 - **纯命令行**：非 GUI 程序，全程日志输出到终端。
 - **视频站过滤**：目标 = 「成人」且「视频」双信号达标；文章链接、图片链接不记录。
 - **链式抓取 + 防循环**：BFS 抓取；成人页外链优先抓。URL 规范化 + 去重集合，避免 A→B→A。
@@ -27,10 +27,10 @@ adult-crawler/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
+├── main.py                # 程序入口（编排各模块，python main.py）
 ├── keywords.json          # 种子关键词（独立文件，运行后自动进化）
 ├── crawler/               # 核心包
 │   ├── __init__.py
-│   ├── __main__.py        # 命令行入口
 │   ├── config.py          # 全局配置（层数/限速/阈值/路径）
 │   ├── seeder.py          # 种子生成（搜索引擎）
 │   ├── fetcher.py         # HTTP 抓取
@@ -57,7 +57,7 @@ pip install -r requirements.txt
 在项目根目录执行：
 
 ```bash
-python -m crawler
+python main.py
 ```
 
 全程无输入。运行结束后产生：
