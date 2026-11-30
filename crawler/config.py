@@ -12,10 +12,21 @@ MAX_PAGES = 1000         # 安全阀：无论层数如何，最多抓取的页�
 CONCURRENCY = 8          # 并发抓取线程数（多线程提速）
 REQUEST_DELAY = 0.3      # 每批抓取之间的间隔（秒），给目标服务器喘息
 REQUEST_TIMEOUT = 10     # 单次请求超时（秒）
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
-)
+PROGRESS_INTERVAL = 50   # 每抓取这么多页打印一次进度
+
+# 多端 User-Agent：PC / iPhone / Android，抓取时随机轮换。
+# 很多站点对移动端返回更简单、更好解析的页面，且成人站本就主打移动端。
+USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36",
+]
+
+# 解析器：lxml 比默认 html.parser 快 2~5 倍（需 pip install lxml）
+HTML_PARSER = "lxml"
+
+# 日志级别：INFO 只看关键信息与进度；DEBUG 显示每一页的抓取细节
+LOG_LEVEL = "INFO"
 
 # ---- 种子生成 ----
 SEARCH_ENGINE = "bing"       # "bing" 或 "baidu"

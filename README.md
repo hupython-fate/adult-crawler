@@ -17,6 +17,8 @@
 - **链式抓取 + 防循环**：BFS 抓取；成人页外链优先抓。URL 规范化 + 去重集合，避免 A→B→A。
 - **默认 5 层 / 可无限层**：默认写死 5 层；`UNLIMITED_DEPTH=True` 即爬到底。
 - **多线程并发**：ThreadPoolExecutor 并发抓取 + 连接复用，比串行快约 10 倍（可控并发数）。
+- **多端 UA 轮换 + 快速解析**：PC / iPhone / Android 的 User-Agent 随机轮换，命中移动端站点；lxml 解析器提速 2~5 倍。
+- **日志子系统**：logging 分级输出到控制台 + 滚动文件（`output/crawler.log`）。
 - **种子自进化（双通道）**：
   1. 已发现的网址存入数据库，下一次运行自动作为种子（URL 通道）；
   2. 关键词文件 `keywords.json` 每次运行后回写高频词 top3（词通道）。
@@ -38,6 +40,7 @@ adult-crawler/
 │   ├── __init__.py
 │   ├── config.py          # 全局配置（层数/限速/阈值/路径）
 │   ├── blocklist.py       # 排除名单（加载 / 更新）
+│   ├── logger.py          # 日志子系统（控制台 + 滚动文件）
 │   ├── seeder.py          # 种子生成（搜索引擎）
 │   ├── fetcher.py         # HTTP 抓取
 │   ├── extractor.py       # 链接提取 + URL 规范化（防循环）
@@ -56,7 +59,7 @@ adult-crawler/
 pip install -r requirements.txt
 ```
 
-依赖：`requests`、`beautifulsoup4`、`jieba`。
+依赖：`requests`、`beautifulsoup4`、`jieba`、`lxml`。
 
 ## 运行
 
@@ -70,6 +73,10 @@ python main.py
 
 1. `output/adult_sites_YYYYMMDD_HHMMSS.json` —— 本次结果（含 `run_time`，自动提交到 git）；
 2. `output/adult_sites.db` —— SQLite 数据库（每次运行追加 `runs` 与 `sites` 记录，已 gitignore）。
+
+运行日志同时写入 `output/crawler.log`（2MB 自动切割，保留 5 份）。默认 `LOG_LEVEL=INFO`
+只显示关键信息与进度；想看到每一页的 `[普通]`/`[跳过]` 细节，把 `config.py` 的
+`LOG_LEVEL` 改为 `DEBUG`。
 
 ## 输出 JSON 示例
 
@@ -116,6 +123,9 @@ python main.py
 | `CONCURRENCY` | `8` | 并发抓取线程数 |
 | `REQUEST_DELAY` | `0.3` | 每批抓取间隔（秒） |
 | `MIN_BLOCK_OCCURRENCE` | `3` | 域名抓取次数达该值且始终无成人信号，则加入排除名单 |
+| `PROGRESS_INTERVAL` | `50` | 每抓取这么多页打印一次进度 |
+| `HTML_PARSER` | `lxml` | HTML 解析器（比 html.parser 快） |
+| `LOG_LEVEL` | `INFO` | 日志级别；`DEBUG` 显示每一页抓取细节 |
 
 ## 数据库与 MySQL 迁移
 

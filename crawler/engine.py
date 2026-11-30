@@ -1,15 +1,7 @@
 # -*- coding: utf-8 -*-
-"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 两层筛选。
+"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 两层筛选。"""
 
-并发设计：
-    采用「波次式」并发——每批从队首取最多 CONCURRENCY 个 URL，交给线程池同时抓取，
-    抓取完成后回到主线程逐个解析、分类、入队。这样抓取并发、共享结构不加锁。
-
-排除名单：
-    入队前若 URL 的域名在排除名单里，直接跳过（该名单由 blocklist.py 在每次运行后更新，
-    记录「多次出现且明显非成人」的站点）。
-"""
-
+import logging
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -22,8 +14,10 @@ from .fetcher import fetch
 from .extractor import extract_links, is_crawlable, normalize_url, host_of
 from .classifier import classify
 
+logger = logging.getLogger(__name__)
 
-def run(seed_urls, blocked=None, log=print):
+
+def run(seed_urls, blocked=None):
     """执行链式爬取，返回 (adult_sites, adult_meta, adult_titles, stats, domain_stats)。"""
     frontier = deque()     # 待抓取队列，元素为 (url, depth)
     seen = set()           # 所有已入队的规范化 URL，防重复入队 / 防循环
@@ -50,13 +44,12 @@ def run(seed_urls, blocked=None, log=print):
         enqueue(u, 0)
 
     depth_limit = None if config.UNLIMITED_DEPTH else config.MAX_DEPTH
-    log(f"层数上限：{'无限（爬到底）' if depth_limit is None else depth_limit}")
-    log(f"并发线程数：{config.CONCURRENCY}")
-    log(f"排除名单域名：{len(blocked)} 个")
+    logger.info("层数上限：%s", "无限（爬到底）" if depth_limit is None else depth_limit)
+    logger.info("并发线程数：%d", config.CONCURRENCY)
+    logger.info("排除名单域名：%d 个", len(blocked))
 
-    # 复用连接池，避免每个请求都做一次 TCP/TLS 握手
+    # 复用连接池，避免每个请求都做一次 TCP/TLS 握手（UA 在 fetch 里逐请求轮换）
     session = requests.Session()
-    session.headers.update({"User-Agent": config.USER_AGENT})
 
     with ThreadPoolExecutor(max_workers=config.CONCURRENCY) as pool:
         while frontier and processed < config.MAX_PAGES:
@@ -72,11 +65,14 @@ def run(seed_urls, blocked=None, log=print):
             # 结果处理保持单线程，共享结构无需加锁
             for (url, depth), html in zip(batch, htmls):
                 processed += 1
+                if processed % config.PROGRESS_INTERVAL == 0:
+                    logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_sites))
+
                 if html is None:
-                    log(f"[跳过] {url}")
+                    logger.debug("[跳过] %s", url)
                     continue
 
-                soup = BeautifulSoup(html, "html.parser")
+                soup = BeautifulSoup(html, config.HTML_PARSER)
                 c = classify(url, soup)
 
                 # 域名统计（用于运行后更新排除名单）
@@ -97,9 +93,11 @@ def run(seed_urls, blocked=None, log=print):
                     }
                     adult_titles.append(c.name)
                     tag = "视频" if c.is_video else "非视频"
-                    log(f"[成人·{tag}] {c.name} -> {url}  (成人分={c.adult_score}, 视频分={c.video_score}, {c.reasons})")
+                    logger.info("[成人·%s] %s -> %s (成人分=%d, 视频分=%d, %s)",
+                                tag, c.name, url, c.adult_score, c.video_score, c.reasons)
                 else:
-                    log(f"[普通] {url}  (成人分={c.adult_score}, 视频分={c.video_score})")
+                    logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
+                                 url, c.adult_score, c.video_score)
 
                 # 链式扩展：成人页的链接更可能是成人内容 -> 优先抓取（滚雪球）
                 if depth_limit is None or depth < depth_limit:

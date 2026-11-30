@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """种子生成：用关键词向搜索引擎发起搜索，返回候选网址。"""
 
+import logging
 from urllib.parse import urlparse
 
 import requests
 from bs4 import BeautifulSoup
 
 from . import config
+from .fetcher import random_ua
+
+logger = logging.getLogger(__name__)
 
 
 def search_bing(query, count=None):
@@ -17,17 +21,17 @@ def search_bing(query, count=None):
         resp = requests.get(
             "https://cn.bing.com/search",
             params={"q": query, "count": count},
-            headers={"User-Agent": config.USER_AGENT},
+            headers={"User-Agent": random_ua()},
             timeout=config.REQUEST_TIMEOUT,
         )
         resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
+        soup = BeautifulSoup(resp.text, config.HTML_PARSER)
         for a in soup.select("li.b_algo h2 a"):
             href = a.get("href")
             if href and href.startswith("http"):
                 urls.append(href)
     except requests.RequestException as e:
-        print(f"  [搜索失败] {query}: {e.__class__.__name__}")
+        logger.warning("搜索失败 %s: %s", query, e.__class__.__name__)
     return urls
 
 
@@ -39,17 +43,17 @@ def search_baidu(query, count=None):
         resp = requests.get(
             "https://www.baidu.com/s",
             params={"wd": query, "rn": count},
-            headers={"User-Agent": config.USER_AGENT},
+            headers={"User-Agent": random_ua()},
             timeout=config.REQUEST_TIMEOUT,
         )
         resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
+        soup = BeautifulSoup(resp.text, config.HTML_PARSER)
         for a in soup.select("h3.t a"):
             href = a.get("href")
             if href and href.startswith("http"):
                 urls.append(href)
     except requests.RequestException as e:
-        print(f"  [搜索失败] {query}: {e.__class__.__name__}")
+        logger.warning("搜索失败 %s: %s", query, e.__class__.__name__)
     return urls
 
 
@@ -70,7 +74,7 @@ def generate_seeds(keywords):
             urls = search_baidu(kw)
         else:
             urls = search_bing(kw)
-        print(f"  [关键词] {kw} -> {len(urls)} 个结果")
+        logger.info("[关键词] %s -> %d 个结果", kw, len(urls))
         for u in urls:
             u = _clean_seed_url(u)
             if u:

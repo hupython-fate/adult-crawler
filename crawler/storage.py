@@ -2,12 +2,15 @@
 """结果落地：写带时间戳的 JSON + SQLite 持久化 + 成果物 git 提交。"""
 
 import json
+import logging
 import os
 import sqlite3
 import subprocess
 from datetime import datetime
 
 from . import config
+
+logger = logging.getLogger(__name__)
 
 # 建表 SQL。字段与 sql/schema.sql（MySQL 版）保持一致，方便日后迁移。
 SCHEMA = """
@@ -120,6 +123,6 @@ def commit_results(run_time, adult_count, video_count):
             cwd=config.BASE_DIR, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        print(f"成果物已提交到 git：{message}")
+        logger.info("成果物已提交到 git：%s", message)
     except Exception as e:
-        print(f"[git 提交失败（忽略）] {e}")
+        logger.warning("git 提交失败（忽略）：%s", e)

@@ -1,9 +1,16 @@
 # -*- coding: utf-8 -*-
-"""HTTP 抓取：下载网页 HTML（支持共享 Session 以复用连接）。"""
+"""HTTP 抓取：下载网页 HTML（支持共享 Session、多端 UA 轮换）。"""
+
+import random
 
 import requests
 
 from . import config
+
+
+def random_ua():
+    """随机返回一个 User-Agent（PC / iPhone / Android），实现多端轮换。"""
+    return random.choice(config.USER_AGENTS)
 
 
 def fetch(url, session=None):
@@ -14,12 +21,15 @@ def fetch(url, session=None):
     try:
         if session is not None:
             resp = session.get(
-                url, timeout=config.REQUEST_TIMEOUT, allow_redirects=True
+                url,
+                headers={"User-Agent": random_ua()},
+                timeout=config.REQUEST_TIMEOUT,
+                allow_redirects=True,
             )
         else:
             resp = requests.get(
                 url,
-                headers={"User-Agent": config.USER_AGENT},
+                headers={"User-Agent": random_ua()},
                 timeout=config.REQUEST_TIMEOUT,
                 allow_redirects=True,
             )
