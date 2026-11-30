@@ -20,24 +20,23 @@ logger = logging.getLogger(__name__)
 async def run(seed_urls, blocked=None, checkpoint=None):
     """执行链式爬取（异步）。
 
-    返回 (adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted)。
-
-    checkpoint：传入上次保存的断点状态则续爬；None 则全新开始。
-    aborted：True 表示因断网或用户 Ctrl+C 提前结束（已保存断点，下次可续爬）。
+    返回 (adult_meta, adult_titles, stats, domain_stats, aborted)。
+    adult_meta：{url: {"name", "adult_score", "video_score", "is_video"}}，以 URL 为键去重。
     """
     if checkpoint:
         frontier = deque(checkpoint["frontier"])
         seen = set(checkpoint["seen"])
         processed = checkpoint["processed"]
-        adult_sites = checkpoint["adult_sites"]
         adult_meta = checkpoint["adult_meta"]
         adult_titles = checkpoint["adult_titles"]
         domain_stats = checkpoint["domain_stats"]
+        # 兼容旧断点：确保每个条目有 name 字段
+        for url, meta in adult_meta.items():
+            meta.setdefault("name", host_of(url) or url)
     else:
         frontier = deque()
         seen = set()
         processed = 0
-        adult_sites = {}
         adult_meta = {}
         adult_titles = []
         domain_stats = {}
@@ -45,7 +44,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
     blocked = blocked or set()
 
     def _stat(host):
-        """取（或建）某域名的统计项，并补齐字段（兼容旧断点）。"""
         st = domain_stats.setdefault(
             host, {"fetched": 0, "fail": 0, "adult": 0, "zero": 0}
         )
@@ -60,7 +58,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
         host = host_of(url)
         if host in blocked:
             return
-        # 站内页面上限：该域名已抓满 N 页且始终无成人信号，则不再入队
         st = domain_stats.get(host)
         if st and st["fetched"] >= config.MAX_PAGES_PER_DOMAIN and st["zero"] == st["fetched"]:
             return
@@ -70,7 +67,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
         else:
             frontier.append((url, depth))
 
-    # 全新开始才播种；续爬时 frontier 已从断点恢复
     if checkpoint is None:
         for u in seed_urls:
             enqueue(u, 0)
@@ -83,8 +79,8 @@ async def run(seed_urls, blocked=None, checkpoint=None):
         logger.info("从断点续爬：已抓 %d 页，队列余 %d 个 URL", processed, len(frontier))
 
     session = aiohttp.ClientSession()
-    consecutive_failures = 0   # 连续网络失败计数
-    network_pauses = 0         # 已进行的断网暂停次数
+    consecutive_failures = 0
+    network_pauses = 0
     aborted = False
 
     def _current_state():
@@ -92,7 +88,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
             "frontier": frontier,
             "seen": seen,
             "processed": processed,
-            "adult_sites": adult_sites,
             "adult_meta": adult_meta,
             "adult_titles": adult_titles,
             "domain_stats": domain_stats,
@@ -100,7 +95,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
 
     try:
         while frontier and processed < config.MAX_PAGES:
-            # 取一批（最多 CONCURRENCY 个）URL
             batch = []
             while frontier and len(batch) < config.CONCURRENCY:
                 batch.append(frontier.popleft())
@@ -111,7 +105,7 @@ async def run(seed_urls, blocked=None, checkpoint=None):
             for (url, depth), result in zip(batch, results):
                 processed += 1
                 if processed % config.PROGRESS_INTERVAL == 0:
-                    logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_sites))
+                    logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_meta))
 
                 host = host_of(url)
 
@@ -154,8 +148,8 @@ async def run(seed_urls, blocked=None, checkpoint=None):
                     st["zero"] += 1
 
                 if c.is_adult:
-                    adult_sites[c.name] = url
                     adult_meta[url] = {
+                        "name": c.name,
                         "adult_score": c.adult_score,
                         "video_score": c.video_score,
                         "is_video": c.is_video,
@@ -168,7 +162,6 @@ async def run(seed_urls, blocked=None, checkpoint=None):
                     logger.debug("[普通] %s (成人分=%d, 视频分=%d)",
                                  url, c.adult_score, c.video_score)
 
-                # 链式扩展：成人页的链接更可能是成人内容 -> 优先抓取（滚雪球）
                 if depth_limit is None or depth < depth_limit:
                     for link in extract_links(soup, url):
                         if is_crawlable(link):
@@ -177,11 +170,9 @@ async def run(seed_urls, blocked=None, checkpoint=None):
             if aborted:
                 break
 
-            # 周期性保存断点
             if processed % config.CHECKPOINT_INTERVAL == 0:
                 save_checkpoint(_current_state())
 
-            # 每批之间休息一下，避免给目标服务器造成过大压力
             await asyncio.sleep(config.REQUEST_DELAY)
 
     except KeyboardInterrupt:
@@ -193,8 +184,8 @@ async def run(seed_urls, blocked=None, checkpoint=None):
 
     stats = {
         "pages_crawled": processed,
-        "adult_count": len(adult_sites),
+        "adult_count": len(adult_meta),
         "video_count": sum(1 for m in adult_meta.values() if m["is_video"]),
         "depth_limit": depth_limit,
     }
-    return adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted
+    return adult_meta, adult_titles, stats, domain_stats, aborted

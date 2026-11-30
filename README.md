@@ -27,7 +27,8 @@
   2. 关键词文件 `keywords.json` 每次运行后回写高频词 top3（词通道）。
 - **排除名单（只增不减）**：记录「多次出现且明显非成人」的站点域名，下次运行直接跳过，减少无效抓取。
 - **成果物版本管理**：每次运行的 JSON 带时间戳文件名，并自动 `git commit`。
-- **SQL 持久化**：结果写入 SQLite；SQL 与 MySQL 字段对齐，便于日后迁移。
+- **数据库中心**：站点、排除名单、死链统一写入 SQLite（按 URL 去重）；SQL 与 MySQL 字段对齐，便于日后迁移。
+- **交互式查询**：爬完后可选进入查询菜单，查看站点库 / 排除名单 / 死链 / 统计，并可人工筛查「成人但非视频」的站点。
 
 ## 目录结构
 
@@ -38,20 +39,20 @@ adult-crawler/
 ├── .gitignore
 ├── main.py                # 程序入口（编排各模块，python main.py）
 ├── keywords.json          # 种子关键词（独立文件，运行后自动进化）
-├── blocklist.json         # 排除名单（非目标站点域名，只增不减）
 ├── crawler/               # 核心包
 │   ├── __init__.py
 │   ├── config.py          # 全局配置（层数/限速/阈值/路径）
-│   ├── blocklist.py       # 排除名单（加载 / 更新）
+│   ├── blocklist.py       # 排除名单（数据库）
 │   ├── logger.py          # 日志子系统（控制台 + 滚动文件）
 │   ├── checkpoint.py      # 断点续爬（状态落盘 / 恢复）
-│   ├── dead.py            # 死链清理（失败计数 / 排除）
+│   ├── dead.py            # 死链清理（数据库）
+│   ├── query.py           # 交互式数据查询
 │   ├── seeder.py          # 种子生成（搜索引擎）
 │   ├── fetcher.py         # 异步 HTTP 抓取（aiohttp）
 │   ├── extractor.py       # 链接提取 + URL 规范化（防循环）
 │   ├── classifier.py      # 两层识别（成人 + 视频）
 │   ├── engine.py          # BFS 主循环
-│   ├── storage.py         # JSON + SQLite 持久化 + git 提交
+│   ├── storage.py         # SQLite 去重持久化 + JSON + git 提交
 │   └── keywords.py        # 关键词加载 + 自进化
 ├── sql/
 │   └── schema.sql         # 等价的 MySQL 建表语句（迁移用）
@@ -76,10 +77,12 @@ pip install -r requirements.txt
 python main.py
 ```
 
-全程无输入。运行结束后产生：
+爬取全程无输入。运行结束后产生：
 
 1. `output/adult_sites_YYYYMMDD_HHMMSS.json` —— 本次结果（含 `run_time`，自动提交到 git）；
-2. `output/adult_sites.db` —— SQLite 数据库（每次运行追加 `runs` 与 `sites` 记录，已 gitignore）。
+2. `output/adult_sites.db` —— SQLite 数据库（站点按 URL 去重，含排除名单 / 死链，已 gitignore）。
+
+随后命令行会询问「是否进入数据查询？」，输入 `y` 进入交互式查询菜单。
 
 运行日志同时写入 `output/crawler.log`（2MB 自动切割，保留 5 份）。默认 `LOG_LEVEL=INFO`
 只显示关键信息与进度；想看到每一页的 `[普通]`/`[跳过]` 细节，把 `config.py` 的
@@ -143,10 +146,12 @@ python main.py
 
 ## 数据库与 MySQL 迁移
 
-SQLite 中两张表：
+SQLite 中四张表：
 
 - `runs`：每次运行一条记录（`run_time`、抓取页数、`adult_count`、`video_count`、JSON 路径）；
-- `sites`：每个站点一条记录（`run_id` 外键、`adult_score`、`video_score`、`is_video`）。
+- `sites`：站点库，按 `url` 唯一去重（`name`、`adult_score`、`video_score`、`is_video`、`first_seen`、`last_seen`、`confirmed_count`）；
+- `blocklist`：排除名单（非目标站点域名，只增不减）；
+- `dead`：死链名单（域名 + 连续失败次数）。
 
 迁移到 MySQL 只需三步（SQL 逻辑不变，均使用参数化查询）：
 
@@ -166,8 +171,18 @@ SQLite 中两张表：
 
 爬取时对每个域名做统计：被抓取次数、其中成人内容页数、完全无成人信号的页数。
 每次运行结束后，满足「抓取 ≥ `MIN_BLOCK_OCCURRENCE` 次，且所有页面成人信号都为 0」的域名
-（典型如新闻站、门户站）会被写入 `blocklist.json`。该名单**只增不减**，下次运行直接跳过，
+（典型如新闻站、门户站）会被写入数据库的 `blocklist` 表。该名单**只增不减**，下次运行直接跳过，
 从算法层面减少对同一非目标服务器的重复抓取。
+
+## 交互式数据查询
+
+运行结束后，命令行会询问是否进入数据查询。查询菜单提供：
+
+1. **站点库**：查看所有发现的成人内容，可按「全部 / 视频 / 非视频」筛选；
+2. **排除名单**：查看非目标站点域名；
+3. **死链名单**：查看已判死的域名及其连续失败次数；
+4. **统计概览**：站点 / 运行 / 排除 / 死链 的数量汇总；
+5. **人工筛查**：把「成人但非视频」的站点逐个呈现，可标记为视频站或删除。
 
 ## 算法去重
 

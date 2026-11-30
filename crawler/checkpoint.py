@@ -15,7 +15,6 @@ def save_checkpoint(state):
         "frontier": [list(item) for item in state["frontier"]],
         "seen": list(state["seen"]),
         "processed": state["processed"],
-        "adult_sites": state["adult_sites"],
         "adult_meta": state["adult_meta"],
         "adult_titles": state["adult_titles"],
         "domain_stats": state["domain_stats"],
