@@ -127,8 +127,9 @@ python main.py
 | `ADULT_THRESHOLD` | `5` | 第一层：成人内容阈值 |
 | `VIDEO_THRESHOLD` | `4` | 第二层：视频站标签阈值 |
 | `AUTO_COMMIT` | `True` | 运行结束自动 git 提交成果物 |
-| `CONCURRENCY` | `8` | 并发抓取线程数 |
-| `REQUEST_DELAY` | `0.3` | 每批抓取间隔（秒） |
+| `CONCURRENCY` | `16` | 并发抓取线程数（越高越快，也越伤服务器） |
+| `REQUEST_DELAY` | `0.15` | 每批抓取间隔（秒） |
+| `SEARCH_CONCURRENCY` | `6` | 种子搜索并发数 |
 | `MIN_BLOCK_OCCURRENCE` | `3` | 域名抓取次数达该值且始终无成人信号，则加入排除名单 |
 | `PROGRESS_INTERVAL` | `50` | 每抓取这么多页打印一次进度 |
 | `HTML_PARSER` | `lxml` | HTML 解析器（比 html.parser 快） |

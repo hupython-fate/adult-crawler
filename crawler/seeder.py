@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""种子生成：用关键词向搜索引擎发起搜索，返回候选网址。"""
+"""种子生成：用关键词向搜索引擎发起搜索（并发），返回候选网址。"""
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
 import requests
@@ -66,17 +67,22 @@ def _clean_seed_url(url):
     return url
 
 
+def _search_one(kw):
+    """搜索单个关键词，返回 (关键词, 结果列表)。"""
+    if config.SEARCH_ENGINE == "baidu":
+        return kw, search_baidu(kw)
+    return kw, search_bing(kw)
+
+
 def generate_seeds(keywords):
-    """对每个关键词搜索一次，汇总去重，返回种子网址集合。"""
+    """并发搜索所有关键词，汇总去重，返回种子网址集合。"""
     seeds = set()
-    for kw in keywords:
-        if config.SEARCH_ENGINE == "baidu":
-            urls = search_baidu(kw)
-        else:
-            urls = search_bing(kw)
-        logger.info("[关键词] %s -> %d 个结果", kw, len(urls))
-        for u in urls:
-            u = _clean_seed_url(u)
-            if u:
-                seeds.add(u)
+    workers = max(1, min(len(keywords), config.SEARCH_CONCURRENCY))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for kw, urls in pool.map(_search_one, keywords):
+            logger.info("[关键词] %s -> %d 个结果", kw, len(urls))
+            for u in urls:
+                u = _clean_seed_url(u)
+                if u:
+                    seeds.add(u)
     return seeds

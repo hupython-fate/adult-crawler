@@ -9,10 +9,13 @@ UNLIMITED_DEPTH = False  # 改为 True 则无视 MAX_DEPTH，一直爬到没有�
 MAX_PAGES = 1000         # 安全阀：无论层数如何，最多抓取的页面总数
 
 # ---- 礼貌抓取 ----
-CONCURRENCY = 8          # 并发抓取线程数（多线程提速）
-REQUEST_DELAY = 0.3      # 每批抓取之间的间隔（秒），给目标服务器喘息
-REQUEST_TIMEOUT = 10     # 单次请求超时（秒）
+# 并发越高越快，但对目标服务器压力越大，过高会被封 IP。
+# 16 并发 + 0.15s 间隔是「快且尚属礼貌」的平衡点；可调到 24~32，不建议超过 50。
+CONCURRENCY = 16         # 并发抓取线程数（多线程提速）
+REQUEST_DELAY = 0.15     # 每批抓取之间的间隔（秒），给目标服务器喘息
+REQUEST_TIMEOUT = 8      # 单次请求超时（秒）
 PROGRESS_INTERVAL = 50   # 每抓取这么多页打印一次进度
+SEARCH_CONCURRENCY = 6   # 种子搜索并发数（并发搜索缩短启动时间）
 
 # 多端 User-Agent：PC / iPhone / Android，抓取时随机轮换。
 # 很多站点对移动端返回更简单、更好解析的页面，且成人站本就主打移动端。
