@@ -13,7 +13,6 @@ from .extractor import host_of
 
 logger = logging.getLogger(__name__)
 
-# 站点表按 url 唯一去重；排除名单、死链也都入数据库，方便增删查改。
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -33,7 +32,8 @@ CREATE TABLE IF NOT EXISTS sites (
     is_video        INTEGER,
     first_seen      TEXT,
     last_seen       TEXT,
-    confirmed_count INTEGER DEFAULT 1
+    confirmed_count INTEGER DEFAULT 1,
+    confirmed       INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS blocklist (
@@ -57,11 +57,10 @@ def _timestamp_tag():
 
 
 def _migrate(conn):
-    """兼容迁移：旧版 sites 表 -> 按 url 去重的新表；runs 表补 video_count 列。"""
+    """兼容迁移：旧版 sites 表 -> 按 url 去重的新表；runs 补 video_count；sites 补 confirmed。"""
     cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)").fetchall()]
     if "confirmed_count" not in cols:
         logger.info("检测到旧版 sites 表，正在去重迁移…")
-        # 清理上次迁移可能残留的临时表（幂等，防止 sites_new 已存在报错）
         conn.execute("DROP TABLE IF EXISTS sites_new")
         conn.execute("""
             CREATE TABLE sites_new (
@@ -73,10 +72,10 @@ def _migrate(conn):
                 is_video        INTEGER,
                 first_seen      TEXT,
                 last_seen       TEXT,
-                confirmed_count INTEGER DEFAULT 1
+                confirmed_count INTEGER DEFAULT 1,
+                confirmed       INTEGER DEFAULT 0
             )
         """)
-        # 根据旧表实际有的列动态选择，避免引用不存在的列报错
         adult_sel = "MAX(adult_score)" if "adult_score" in cols else ("MAX(score)" if "score" in cols else "0")
         video_sel = "MAX(video_score)" if "video_score" in cols else "0"
         is_video_sel = "MAX(is_video)" if "is_video" in cols else "0"
@@ -89,11 +88,15 @@ def _migrate(conn):
         conn.execute("DROP TABLE sites")
         conn.execute("ALTER TABLE sites_new RENAME TO sites")
 
-    # runs 表旧版没有 video_count 列，补上
     run_cols = [r[1] for r in conn.execute("PRAGMA table_info(runs)").fetchall()]
     if "video_count" not in run_cols:
         conn.execute("ALTER TABLE runs ADD COLUMN video_count INTEGER")
         logger.info("已为 runs 表补充 video_count 列")
+
+    site_cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)").fetchall()]
+    if "confirmed" not in site_cols:
+        conn.execute("ALTER TABLE sites ADD COLUMN confirmed INTEGER DEFAULT 0")
+        logger.info("已为 sites 表补充 confirmed 列")
 
     conn.commit()
 
@@ -134,6 +137,14 @@ def init_db():
     return conn
 
 
+def get_existing_urls(conn):
+    """读取数据库里已有的所有站点 URL（用于计算「与历史不重复的新名单」）。"""
+    try:
+        return {r[0] for r in conn.execute("SELECT url FROM sites")}
+    except Exception:
+        return set()
+
+
 def load_previous_urls(conn):
     """读取历史已发现的站点网址（排除死链域名），按域名去重，作为下次运行的种子。"""
     dead = {r[0] for r in conn.execute(
@@ -149,21 +160,18 @@ def load_previous_urls(conn):
     return list(best.values())
 
 
-def write_json(adult_meta, stats, aborted=False):
-    """写带时间戳的 JSON，返回 (文件路径, 运行时间字符串)。"""
+def write_json(adult_meta, stats, new_urls, aborted=False):
+    """写带时间戳的 JSON（本次与历史不重复的新候选名单），返回 (文件路径, 运行时间字符串)。"""
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
     run_time = now_str()
-    path = os.path.join(config.OUTPUT_DIR, f"adult_sites_{_timestamp_tag()}.json")
-    adult_sites = {m.get("name", ""): url for url, m in adult_meta.items()}
-    video_sites = {m.get("name", ""): url for url, m in adult_meta.items() if m.get("is_video")}
+    path = os.path.join(config.OUTPUT_DIR, f"candidates_{_timestamp_tag()}.json")
+    new_candidates = {m.get("name", ""): url for url, m in adult_meta.items() if url in new_urls}
     payload = {
         "run_time": run_time,
         "aborted": aborted,
         "pages_crawled": stats["pages_crawled"],
-        "adult_count": stats["adult_count"],
-        "video_count": stats["video_count"],
-        "sites": adult_sites,
-        "video_sites": video_sites,
+        "new_count": len(new_candidates),
+        "new_candidates": new_candidates,
     }
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
@@ -171,7 +179,7 @@ def write_json(adult_meta, stats, aborted=False):
 
 
 def save_run(conn, run_time, adult_meta, stats, json_file):
-    """写入一条运行记录 + 去重后的站点（按 URL 去重，重复发现则更新）。"""
+    """写入一条运行记录 + 去重后的站点（新发现的默认为候选，重复发现不覆盖人工确认状态）。"""
     conn.execute(
         "INSERT INTO runs (run_time, pages_crawled, adult_count, video_count, json_file) "
         "VALUES (?, ?, ?, ?, ?)",
@@ -179,8 +187,8 @@ def save_run(conn, run_time, adult_meta, stats, json_file):
     )
     for url, meta in adult_meta.items():
         conn.execute("""
-            INSERT INTO sites (name, url, adult_score, video_score, is_video, first_seen, last_seen, confirmed_count)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+            INSERT INTO sites (name, url, adult_score, video_score, is_video, first_seen, last_seen, confirmed_count, confirmed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0)
             ON CONFLICT(url) DO UPDATE SET
                 last_seen = excluded.last_seen,
                 confirmed_count = confirmed_count + 1,
@@ -197,10 +205,10 @@ def save_run(conn, run_time, adult_meta, stats, json_file):
 
 
 def commit_results(run_time, adult_count, video_count):
-    """把本次成果物（output/*.json、keywords.json）提交到 git（可选）。"""
+    """把本次成果物提交到 git（可选）。"""
     if not config.AUTO_COMMIT:
         return
-    message = f"运行结果 {run_time}：发现 {adult_count} 个成人内容（{video_count} 个视频站）"
+    message = f"运行结果 {run_time}：发现 {adult_count} 个候选（{video_count} 个疑似视频站）"
     try:
         subprocess.run(
             ["git", "add", "-A"],

@@ -26,7 +26,7 @@ from crawler.extractor import host_of
 from crawler.blocklist import load_blocklist, save_blocklist, select_new_blocks
 from crawler.dead import load_dead, save_dead, dead_domains, update_dead
 from crawler.checkpoint import load_checkpoint, clear_checkpoint
-from crawler.storage import init_db, load_previous_urls, write_json, save_run, commit_results
+from crawler.storage import init_db, get_existing_urls, load_previous_urls, write_json, save_run, commit_results
 from crawler.query import interactive
 
 logger = logging.getLogger(__name__)
@@ -77,8 +77,10 @@ def main():
         adult_meta, adult_titles, stats, domain_stats, aborted = asyncio.run(
             run(seeds, blocked=blocked))
 
-    # 步骤 3：落地（数据库去重 + JSON）
-    json_file, run_time = write_json(adult_meta, stats, aborted=aborted)
+    # 步骤 3：落地（数据库去重 + 不重复的新候选名单 JSON）
+    existing = get_existing_urls(conn)
+    new_urls = {url for url in adult_meta if url not in existing}
+    json_file, run_time = write_json(adult_meta, stats, new_urls, aborted=aborted)
     save_run(conn, run_time, adult_meta, stats, json_file)
 
     if aborted:
@@ -107,7 +109,7 @@ def main():
     logger.info("=" * 60)
     logger.info("本次运行时间：%s", run_time)
     logger.info("抓取页面：%d", stats["pages_crawled"])
-    logger.info("成人内容（成果）：%d，其中视频站：%d", stats["adult_count"], stats["video_count"])
+    logger.info("成人候选：%d（本次新发现 %d 个，其中疑似视频站 %d）", stats["adult_count"], len(new_urls), stats["video_count"])
     logger.info("JSON 已写入：%s", json_file)
     logger.info("数据库：%s", config.DB_FILE)
     logger.info("=" * 60)

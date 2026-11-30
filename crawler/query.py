@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""交互式数据查询：查看 / 人工筛查数据库里的成果。"""
+"""交互式数据查询：查看候选 / 已确认站点，人工筛查候选。"""
 
 from . import config
 
@@ -8,11 +8,12 @@ def interactive(conn):
     """进入交互式查询循环。"""
     while True:
         print("\n=== 数据查询 ===")
-        print("1. 站点库（全部 / 视频 / 非视频）")
-        print("2. 排除名单（非目标站点）")
-        print("3. 死链名单")
-        print("4. 统计概览")
-        print("5. 人工筛查（成人但非视频的站点）")
+        print("1. 候选站点（待人工确认）")
+        print("2. 已确认站点")
+        print("3. 排除名单")
+        print("4. 死链名单")
+        print("5. 统计概览")
+        print("6. 人工筛查（确认 / 删除候选）")
         print("（直接回车退出）")
         try:
             choice = input("请选择: ").strip()
@@ -21,30 +22,30 @@ def interactive(conn):
         if choice == "":
             break
         elif choice == "1":
-            _show_sites(conn)
+            _show(conn, confirmed=0)
         elif choice == "2":
-            _show_blocklist(conn)
+            _show(conn, confirmed=1)
         elif choice == "3":
-            _show_dead(conn)
+            _show_blocklist(conn)
         elif choice == "4":
-            _show_stats(conn)
+            _show_dead(conn)
         elif choice == "5":
+            _show_stats(conn)
+        elif choice == "6":
             _manual_review(conn)
         else:
             print("无效选择")
     print("已退出查询。")
 
 
-def _show_sites(conn):
-    mode = input("筛选 (a=全部 / v=视频 / n=非视频，默认 a): ").strip().lower()
-    sql = "SELECT name, url, is_video, adult_score, video_score FROM sites"
-    if mode == "v":
-        sql += " WHERE is_video = 1"
-    elif mode == "n":
-        sql += " WHERE is_video = 0"
-    sql += " ORDER BY id DESC LIMIT 200"
-    rows = conn.execute(sql).fetchall()
-    print(f"\n共 {len(rows)} 条（最多显示 200）")
+def _show(conn, confirmed):
+    label = "已确认" if confirmed else "候选（待确认）"
+    rows = conn.execute(
+        "SELECT name, url, is_video, adult_score, video_score FROM sites "
+        "WHERE confirmed=? ORDER BY id DESC LIMIT 200",
+        (confirmed,),
+    ).fetchall()
+    print(f"\n{label}站点（最多显示 200）")
     for name, url, is_video, a, v in rows:
         tag = "视频" if is_video else "非视频"
         print(f"  [{tag}] {name} -> {url}")
@@ -69,34 +70,36 @@ def _show_dead(conn):
 
 def _show_stats(conn):
     total = conn.execute("SELECT COUNT(*) FROM sites").fetchone()[0]
-    video = conn.execute("SELECT COUNT(*) FROM sites WHERE is_video=1").fetchone()[0]
+    confirmed = conn.execute("SELECT COUNT(*) FROM sites WHERE confirmed=1").fetchone()[0]
     runs = conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
     blocks = conn.execute("SELECT COUNT(*) FROM blocklist").fetchone()[0]
     dead = conn.execute(
         "SELECT COUNT(*) FROM dead WHERE failures >= ?", (config.MAX_DEAD_FAILURES,)
     ).fetchone()[0]
-    print(f"\n站点总数：{total}（其中视频站 {video}，非视频 {total - video}）")
+    print(f"\n站点总数：{total}（已确认 {confirmed}，待确认 {total - confirmed}）")
     print(f"运行次数：{runs}")
     print(f"排除名单：{blocks} 个域名")
     print(f"死链名单：{dead} 个域名")
 
 
 def _manual_review(conn):
-    """人工筛查：把「成人但非视频」的站点逐个呈现，由人判断标记为视频或删除。"""
+    """人工筛查：把候选站点逐个呈现，由人确认为「真正的站点」或删除。"""
     rows = conn.execute(
-        "SELECT id, name, url, adult_score, video_score FROM sites WHERE is_video=0 ORDER BY id"
+        "SELECT id, name, url, is_video, adult_score, video_score FROM sites "
+        "WHERE confirmed=0 ORDER BY id"
     ).fetchall()
     if not rows:
-        print("\n没有「成人但非视频」的站点。")
+        print("\n没有待确认的候选站点。")
         return
-    print(f"\n待人工筛查：{len(rows)} 个（成人但非视频）")
-    for sid, name, url, a, v in rows:
-        print(f"\n  {name} -> {url}  (成人分={a}, 视频分={v})")
-        act = input("  [v]标记为视频站 / [d]删除 / [回车]跳过 / [q]退出: ").strip().lower()
-        if act == "v":
-            conn.execute("UPDATE sites SET is_video=1 WHERE id=?", (sid,))
+    print(f"\n待人工筛查：{len(rows)} 个候选")
+    for sid, name, url, is_video, a, v in rows:
+        tag = "视频" if is_video else "非视频"
+        print(f"\n  [{tag}] {name} -> {url}  (成人分={a}, 视频分={v})")
+        act = input("  [y]确认为站点 / [d]删除 / [回车]跳过 / [q]退出: ").strip().lower()
+        if act == "y":
+            conn.execute("UPDATE sites SET confirmed=1 WHERE id=?", (sid,))
             conn.commit()
-            print("    已标记为视频站")
+            print("    已确认为站点")
         elif act == "d":
             conn.execute("DELETE FROM sites WHERE id=?", (sid,))
             conn.commit()
