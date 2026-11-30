@@ -10,6 +10,12 @@ MAX_DEPTH_CAP = 1000     # 最大层数
 MAX_PAGES = 5000         # 安全阀：单次运行最多抓取的页面总数
 MAX_PAGES_PER_DOMAIN = 3  # 同一域名最多抓取这么多页（收集域名，无需抓太多）
 
+# 直接跳过的非网页扩展名
+SKIP_EXTENSIONS = (
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".avi", ".mkv",
+    ".zip", ".rar", ".7z", ".pdf", ".css", ".js", ".mp3", ".torrent",
+)
+
 # ---- 礼貌抓取 ----
 CONCURRENCY = 64         # 异步并发连接数
 REQUEST_DELAY = 0.15     # 每批抓取之间的间隔（秒）

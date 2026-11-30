@@ -1,0 +1,58 @@
+PS C:\Users\13766\adult-crawler> & 'C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\python.exe' 'c:/Users/13766/adult-crawler/main.py'
+2026-11-30 20:17:58 [INFO] __main__: ============================================================
+2026-11-30 20:17:58 [INFO] __main__: 链式成人网站发现爬虫
+2026-11-30 20:17:58 [INFO] __main__: ============================================================
+2026-11-30 20:17:58 [INFO] crawler.storage: 已将旧 sites 表迁移为域名（去重）
+2026-11-30 20:17:58 [INFO] crawler.storage: 已将旧 blocklist 表迁移为白名单
+递归层数（回车默认 5，范围 2-1000）: 500
+2026-11-30 20:18:06 [INFO] __main__: 黑名单（成人站）0 个，白名单（非成人站）18 个
+2026-11-30 20:18:06 [INFO] __main__: 载入种子关键词 21 个
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人导航 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 色情导航 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人网站大全 -> 10 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人网站 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人视频 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人电影 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人动漫 -> 10 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人直播 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 色情网站 -> 10 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 色情视频 -> 0 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] av电影 -> 10 个结果
+2026-11-30 20:18:07 [INFO] crawler.seeder: [关键词] 成人论坛 -> 0 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 视频 -> 10 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 成人 -> 0 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 美女 -> 10 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 动画 -> 10 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 游民 -> 10 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 星空 -> 0 个结果
+2026-11-30 20:18:08 [INFO] crawler.seeder: [关键词] 3dm -> 10 个结果
+2026-11-30 20:18:09 [INFO] crawler.seeder: [关键词] 单机 -> 10 个结果
+2026-11-30 20:18:09 [INFO] crawler.seeder: [关键词] 游戏 -> 10 个结果
+2026-11-30 20:18:09 [INFO] __main__: 种子总数：100（关键词 100 + 黑名单 0）
+2026-11-30 20:18:09 [INFO] crawler.engine: 收集层数：500
+2026-11-30 20:18:09 [INFO] crawler.engine: 并发数：64
+2026-11-30 20:18:09 [INFO] crawler.engine: 白名单域名：18 个
+Traceback (most recent call last):
+  File "c:\Users\13766\adult-crawler\main.py", line 122, in <module>
+    main()
+    ~~~~^^
+  File "c:\Users\13766\adult-crawler\main.py", line 73, in main
+    collected, stats, aborted = asyncio.run(collect(seed_urls, white, depth))
+                                ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\runners.py", line 205, in run
+    return runner.run(main)
+           ~~~~~~~~~~^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\runners.py", line 128, in run
+    return self._loop.run_until_complete(task)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\13766\AppData\Local\Python\pythoncore-3.15-64\Lib\asyncio\base_events.py", line 724, in run_until_complete
+    return future.result()
+           ~~~~~~~~~~~~~^^
+  File "c:\Users\13766\adult-crawler\crawler\engine.py", line 127, in collect
+    if is_crawlable(link):
+       ~~~~~~~~~~~~^^^^^^
+  File "c:\Users\13766\adult-crawler\crawler\extractor.py", line 50, in is_crawlable
+    return not u.path.lower().endswith(config.SKIP_EXTENSIONS)
+                                       ^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 'crawler.config' has no attribute 'SKIP_EXTENSIONS'
+PS C:\Users\13766\adult-crawler> 
