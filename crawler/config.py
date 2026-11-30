@@ -9,7 +9,8 @@ UNLIMITED_DEPTH = False  # 改为 True 则无视 MAX_DEPTH，一直爬到没有�
 MAX_PAGES = 1000         # 安全阀：无论层数如何，最多抓取的页面总数
 
 # ---- 礼貌抓取 ----
-REQUEST_DELAY = 1.0      # 每次请求间隔（秒）
+CONCURRENCY = 8          # 并发抓取线程数（多线程提速）
+REQUEST_DELAY = 0.3      # 每批抓取之间的间隔（秒），给目标服务器喘息
 REQUEST_TIMEOUT = 10     # 单次请求超时（秒）
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
