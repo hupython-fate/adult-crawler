@@ -2,7 +2,7 @@
 """
 程序入口：python main.py
 
-流程：问层数 -> 爬取收集域名（不判断）-> 去重入库 -> 人工判断/查看/管理（交互）
+流程：问层数 -> 爬取收集域名/下载地址（不判断）-> 去重入库 -> 人工判断/查看/管理（交互）
       -> 从黑名单提取关键词 -> 汇总。
 """
 
@@ -16,8 +16,8 @@ from crawler.seeder import generate_seeds
 from crawler.engine import collect
 from crawler.checkpoint import load_checkpoint, clear_checkpoint
 from crawler.storage import (
-    init_db, load_black, load_white, save_collected, list_domains,
-    count_stats, write_json, commit_results, now_str,
+    init_db, load_black, load_white, save_collected, save_downloads, list_domains,
+    count_stats, commit_results, now_str,
 )
 from crawler.query import interactive
 
@@ -49,9 +49,10 @@ def run_collect(seed_urls, white, depth, checkpoint):
         cp = load_checkpoint()
         if cp:
             collected = cp.get("collected", {})
+            downloads = cp.get("downloads", {})
             stats = {"pages_crawled": cp.get("processed", 0), "collected": len(collected), "depth": depth}
-            return collected, stats, True
-        return {}, {"pages_crawled": 0, "collected": 0, "depth": depth}, True
+            return collected, downloads, stats, True
+        return {}, {}, {"pages_crawled": 0, "collected": 0, "depth": depth}, True
 
 
 def main():
@@ -84,7 +85,7 @@ def main():
             resume = True
 
     if resume:
-        collected, stats, aborted = run_collect([], white, depth, checkpoint)
+        collected, downloads, stats, aborted = run_collect([], white, depth, checkpoint)
     else:
         seed_keywords = load_seed_keywords()
         logger.info("载入种子关键词 %d 个", len(seed_keywords))
@@ -92,16 +93,16 @@ def main():
         black_seeds = [(d if d.startswith("http") else "https://" + d) for d in black]
         seed_urls = list(searched) + black_seeds
         logger.info("种子总数：%d（关键词 %d + 黑名单 %d）", len(seed_urls), len(searched), len(black))
-        collected, stats, aborted = run_collect(seed_urls, white, depth, None)
+        collected, downloads, stats, aborted = run_collect(seed_urls, white, depth, None)
 
-    # 去重入库（黑/白已有则跳过，其余作灰名单）
+    # 去重入库（域名 + 下载地址）
     new_count = save_collected(conn, collected)
-    run_time = now_str()
-    json_file = write_json(collected, run_time)
-    logger.info("本次收集 %d 个域名，新增 %d 个，JSON：%s", len(collected), new_count, json_file)
+    new_dl = save_downloads(conn, downloads)
+    logger.info("本次收集 %d 个域名（新增 %d），下载地址 %d 条（新增 %d）",
+                len(collected), new_count, len(downloads), new_dl)
 
     if aborted:
-        logger.warning("运行中断：已保存部分域名，断点已保留，下次可续爬")
+        logger.warning("运行中断：已保存部分结果，断点已保留，下次可续爬")
         conn.close()
         return
 
@@ -122,7 +123,7 @@ def main():
                 s["black"], s["white"], s["gray"])
     logger.info("=" * 60)
 
-    commit_results(run_time, new_count)
+    commit_results(now_str(), new_count)
     conn.close()
 
 

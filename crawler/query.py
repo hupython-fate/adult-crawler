@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """交互式查询 / 人工判断 / 名单管理：黑名单（成人站）/ 白名单（非成人站）/ 灰名单（待判断）。"""
 
-from .storage import list_domains, count_stats, set_domain_status
+from .storage import list_domains, count_stats, set_domain_status, list_downloads
 
 
 def interactive(conn):
@@ -13,7 +13,8 @@ def interactive(conn):
         print("3. 查看灰名单（待判断）")
         print("4. 人工判断（灰名单 -> 黑/白）")
         print("5. 管理名单（黑/白改回灰）")
-        print("6. 统计概览")
+        print("6. 查看下载地址")
+        print("7. 统计概览")
         print("0. 退出")
         try:
             choice = input("请选择: ").strip()
@@ -35,6 +36,8 @@ def interactive(conn):
         elif choice == "5":
             manage(conn)
         elif choice == "6":
+            _show_downloads(conn)
+        elif choice == "7":
             _show_stats(conn)
         else:
             print("无效选择")
@@ -100,6 +103,16 @@ def _show(conn, status):
 
 def _show_stats(conn):
     s = count_stats(conn)
+    d = conn.execute("SELECT COUNT(*) FROM downloads").fetchone()[0]
     print(f"\n黑名单（成人站）：{s['black']} 个")
     print(f"白名单（非成人站）：{s['white']} 个")
     print(f"灰名单（待判断）：{s['gray']} 个")
+    print(f"下载地址：{d} 条")
+
+
+def _show_downloads(conn):
+    rows = list_downloads(conn)
+    print(f"\n下载地址共 {len(rows)} 条（最多显示 100）")
+    for url, domain, found_at in rows[:100]:
+        print(f"  {url}")
+        print(f"    来源域名: {domain}")

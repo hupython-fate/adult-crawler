@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-from crawler.storage import init_db, list_domains, count_stats, set_domain_status
+from crawler.storage import init_db, list_domains, count_stats, set_domain_status, list_downloads
 
 app = FastAPI(title="成人网站发现爬虫 - 名单管理")
 
@@ -61,6 +61,7 @@ HTML = """<!DOCTYPE html>
   <div class="col black"><h2>黑名单 · 成人站</h2><div class="list" id="black"></div></div>
   <div class="col white"><h2>白名单 · 非成人站</h2><div class="list" id="white"></div></div>
   <div class="col gray"><h2>灰名单 · 待判断</h2><div class="list" id="gray"></div></div>
+  <div class="col gray"><h2>下载地址</h2><div class="list" id="downloads"></div></div>
 </div>
 <script>
 const LABEL = {black:'黑名单', white:'白名单', gray:'灰名单'};
@@ -73,6 +74,11 @@ async function load(){
   render('black', d.black);
   render('white', d.white);
   render('gray', d.gray);
+  const dl = await (await fetch('/api/downloads')).json();
+  document.getElementById('stats').textContent += ` · 下载 ${dl.length}`;
+  document.getElementById('downloads').innerHTML = dl.length
+    ? dl.map(x => `<div class="item"><a class="url" href="${esc(x.url)}" target="_blank">${esc(x.url)}</a><div class="name">来源: ${esc(x.domain)}</div></div>`).join('')
+    : '<div class="empty">（空）</div>';
 }
 function buttons(status, domain){
   const targets = status === 'gray' ? ['black','white'] : ['gray'];
@@ -135,5 +141,14 @@ def api_stats():
     conn = init_db()
     try:
         return count_stats(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/downloads")
+def api_downloads():
+    conn = init_db()
+    try:
+        return [{"url": u, "domain": d} for u, d, _ in list_downloads(conn)]
     finally:
         conn.close()

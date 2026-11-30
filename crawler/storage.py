@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
-"""数据落地：SQLite 持久化。域名三分类：黑（成人站）/ 白（非成人站）/ 灰（待判断）。"""
+"""数据落地：SQLite 持久化。域名三分类（黑/白/灰）+ 下载地址表。"""
 
-import json
 import logging
 import os
 import sqlite3
@@ -9,7 +8,7 @@ import subprocess
 from datetime import datetime
 
 from . import config
-from .extractor import host_of
+from .extractor import registrable_domain
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +20,12 @@ CREATE TABLE IF NOT EXISTS domains (
     status      TEXT DEFAULT 'gray',
     first_seen  TEXT,
     last_seen   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS downloads (
+    url       TEXT PRIMARY KEY,
+    domain    TEXT,
+    found_at  TEXT
 );
 """
 
@@ -36,22 +41,24 @@ def _migrate_from_old(conn):
         cols = [r[1] for r in conn.execute("PRAGMA table_info(sites)").fetchall()]
         confirmed_col = "confirmed" if "confirmed" in cols else "0"
         for name, url, confirmed in conn.execute(f"SELECT name, url, {confirmed_col} FROM sites").fetchall():
-            host = host_of(url or "")
-            if not host:
+            reg = registrable_domain(url or "")
+            if not reg:
                 continue
             status = "black" if confirmed else "gray"
             conn.execute(
                 "INSERT OR IGNORE INTO domains (domain, name, url, status, first_seen) VALUES (?,?,?,?,?)",
-                (host, name, url, status, now_str()),
+                (reg, name, url, status, now_str()),
             )
         conn.execute("DROP TABLE sites")
-        logger.info("已将旧 sites 表迁移为域名（去重）")
+        logger.info("已将旧 sites 表迁移为域名（可注册域名去重）")
     if "blocklist" in tables:
         for (d,) in conn.execute("SELECT domain FROM blocklist").fetchall():
-            conn.execute(
-                "INSERT OR IGNORE INTO domains (domain, status, first_seen) VALUES (?, 'white', ?)",
-                (d, now_str()),
-            )
+            reg = registrable_domain(d)
+            if reg:
+                conn.execute(
+                    "INSERT OR IGNORE INTO domains (domain, status, first_seen) VALUES (?, 'white', ?)",
+                    (reg, now_str()),
+                )
         conn.execute("DROP TABLE blocklist")
         logger.info("已将旧 blocklist 表迁移为白名单")
     if "dead" in tables:
@@ -61,8 +68,47 @@ def _migrate_from_old(conn):
     conn.commit()
 
 
+def _needs_registrable_migration(conn):
+    """检查是否有域名还是完整主机名形式（如 www.x.com），需要合并成可注册域名。"""
+    for (d,) in conn.execute("SELECT domain FROM domains LIMIT 500").fetchall():
+        if d and registrable_domain(d) != d:
+            return True
+    return False
+
+
+def _migrate_registrable(conn):
+    """把 domains 表里的域名统一成可注册域名（eTLD+1），合并重复。"""
+    logger.info("正在把域名合并为可注册域名（加强去重）…")
+    rows = conn.execute("SELECT domain, name, url, status, first_seen, last_seen FROM domains").fetchall()
+    priority = {"black": 3, "white": 2, "gray": 1}
+    merged = {}
+    for domain, name, url, status, first_seen, last_seen in rows:
+        reg = registrable_domain(domain)
+        if reg not in merged:
+            merged[reg] = {"name": name, "url": url, "status": status,
+                           "first_seen": first_seen, "last_seen": last_seen}
+        else:
+            m = merged[reg]
+            if priority.get(status, 0) > priority.get(m["status"], 0):
+                m["status"] = status
+            if not m["name"] and name:
+                m["name"] = name
+            if not m["url"] and url:
+                m["url"] = url
+            if last_seen and (not m["last_seen"] or last_seen > m["last_seen"]):
+                m["last_seen"] = last_seen
+    conn.execute("DELETE FROM domains")
+    for reg, m in merged.items():
+        conn.execute(
+            "INSERT INTO domains (domain, name, url, status, first_seen, last_seen) VALUES (?,?,?,?,?,?)",
+            (reg, m["name"], m["url"], m["status"], m["first_seen"], m["last_seen"]),
+        )
+    conn.commit()
+    logger.info("合并后域名 %d 个", len(merged))
+
+
 def init_db():
-    """初始化数据库（建表 + 迁移旧数据），返回连接。"""
+    """初始化数据库（建表 + 迁移），返回连接。"""
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
     conn = sqlite3.connect(config.DB_FILE)
     existed = conn.execute(
@@ -71,29 +117,27 @@ def init_db():
     conn.executescript(SCHEMA)
     if not existed:
         _migrate_from_old(conn)
+    elif _needs_registrable_migration(conn):
+        _migrate_registrable(conn)
     conn.commit()
     return conn
 
 
 def load_black(conn):
-    """黑名单域名（已确认成人站，作为种子）。"""
     return [r[0] for r in conn.execute("SELECT domain FROM domains WHERE status='black'")]
 
 
 def load_white(conn):
-    """白名单域名（已确认非成人站，爬取时跳过）。"""
     return {r[0] for r in conn.execute("SELECT domain FROM domains WHERE status='white'")}
 
 
 def list_domains(conn, status):
-    """列出某种状态的域名，返回 [(domain, name, url), ...]。"""
     return conn.execute(
         "SELECT domain, name, url FROM domains WHERE status=? ORDER BY domain", (status,)
     ).fetchall()
 
 
 def count_stats(conn):
-    """统计黑 / 白 / 灰数量。"""
     def c(s):
         return conn.execute("SELECT COUNT(*) FROM domains WHERE status=?", (s,)).fetchone()[0]
     return {"black": c("black"), "white": c("white"), "gray": c("gray")}
@@ -106,10 +150,8 @@ def save_collected(conn, collected):
     for domain, meta in collected.items():
         if not domain:
             continue
-        cur = conn.execute("SELECT status FROM domains WHERE domain=?", (domain,))
-        row = cur.fetchone()
+        row = conn.execute("SELECT status FROM domains WHERE domain=?", (domain,)).fetchone()
         if row is not None:
-            # 已存在（黑/白/灰），只更新 last_seen，不覆盖人工分类
             conn.execute("UPDATE domains SET last_seen=? WHERE domain=?", (now, domain))
             continue
         conn.execute(
@@ -123,28 +165,34 @@ def save_collected(conn, collected):
 
 
 def set_domain_status(conn, domain, status):
-    """把某域名设为指定状态（black / white / gray）。"""
     conn.execute("UPDATE domains SET status=? WHERE domain=?", (status, domain))
     conn.commit()
 
 
-def write_json(collected, run_time):
-    """写本次新收集名单的 JSON 快照（域名 -> 代表标题），返回文件路径。"""
-    os.makedirs(config.OUTPUT_DIR, exist_ok=True)
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    path = os.path.join(config.OUTPUT_DIR, f"candidates_{ts}.json")
-    new_domains = {d: m.get("name", "") for d, m in collected.items()}
-    payload = {"run_time": run_time, "new_count": len(new_domains), "new_domains": new_domains}
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
-    return path
+def save_downloads(conn, downloads):
+    """把下载地址写入 downloads 表（按 URL 去重）。返回新增数量。"""
+    now = now_str()
+    new = 0
+    for url, source_domain in downloads.items():
+        if not url:
+            continue
+        cur = conn.execute("INSERT OR IGNORE INTO downloads (url, domain, found_at) VALUES (?,?,?)",
+                            (url, source_domain, now))
+        if cur.rowcount:
+            new += 1
+    conn.commit()
+    return new
+
+
+def list_downloads(conn):
+    return conn.execute("SELECT url, domain, found_at FROM downloads ORDER BY found_at DESC").fetchall()
 
 
 def commit_results(run_time, new_count):
-    """把成果物提交到 git（可选）。"""
+    """把成果物（关键词文件等）提交到 git（可选）。"""
     if not config.AUTO_COMMIT:
         return
-    message = f"运行 {run_time}：新收集 {new_count} 个域名（待人工判断）"
+    message = f"运行 {run_time}：新收集 {new_count} 个域名"
     try:
         subprocess.run(["git", "add", "-A"], cwd=config.BASE_DIR, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -5,3 +5,5 @@ lxml
 aiohttp
 fastapi
 uvicorn
+tldextract
+playwright

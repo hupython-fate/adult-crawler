@@ -16,6 +16,13 @@ SKIP_EXTENSIONS = (
     ".zip", ".rar", ".7z", ".pdf", ".css", ".js", ".mp3", ".torrent",
 )
 
+# 下载地址关键词（用于识别 APK / 下载链接）
+DOWNLOAD_HINTS = (".apk", "download", "下载", "apk", "安卓")
+
+# 动态渲染：True 时用 Playwright 渲染 JS 后再提取链接（慢但更全）
+USE_DYNAMIC = False
+DYNAMIC_CONCURRENCY = 8   # 动态渲染的并发页数（浏览器页签，不宜太高）
+
 # ---- 礼貌抓取 ----
 CONCURRENCY = 64         # 异步并发连接数
 REQUEST_DELAY = 0.15     # 每批抓取之间的间隔（秒）
