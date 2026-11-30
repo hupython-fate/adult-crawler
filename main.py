@@ -5,14 +5,14 @@
 本文件只负责「编排」——把下面的步骤按顺序串起来，每个步骤的具体实现
 都在 crawler/ 包里（各模块各司其职）。
 
-    步骤 0  配置日志 + 载入排除名单 / 断点                        -> crawler/logger.py, blocklist.py, checkpoint.py
-    步骤 1  初始化数据库，读取「上次发现的网址」作为种子           -> crawler/storage.py
-    步骤 2  用「关键词」搜索，生成新的候选种子                     -> crawler/seeder.py
-    步骤 3  链式抓取 + 两层筛选（成人成果 + 视频标签）             -> crawler/engine.py
-    步骤 4  结果写入带时间戳的 JSON + SQLite 数据库                -> crawler/storage.py
-    步骤 5  关键词自进化（高频词回写 keywords.json）               -> crawler/keywords.py
-    步骤 6  排除名单自进化（新增明显非成人的高频域名）              -> crawler/blocklist.py
-    步骤 7  成果物自动提交到 git                                   -> crawler/storage.py
+    步骤 0  配置日志 + 载入排除名单 / 死链名单 / 断点               -> crawler/logger.py, blocklist.py, dead.py, checkpoint.py
+    步骤 1  初始化数据库，读取「上次发现的网址」作为种子（去重）    -> crawler/storage.py
+    步骤 2  用「关键词」搜索，生成新的候选种子                      -> crawler/seeder.py
+    步骤 3  链式抓取 + 两层筛选（成人成果 + 视频标签）              -> crawler/engine.py
+    步骤 4  结果写入带时间戳的 JSON + SQLite 数据库                 -> crawler/storage.py
+    步骤 5  关键词自进化（高频词回写 keywords.json）                -> crawler/keywords.py
+    步骤 6  排除名单自进化 + 死链名单更新                           -> crawler/blocklist.py, dead.py
+    步骤 7  成果物自动提交到 git                                    -> crawler/storage.py
 
 建议学习顺序：main.py（本文件，看整体流程）-> engine.py（爬取主循环）
            -> classifier.py（两层识别）-> extractor.py（防循环）-> 其余。
@@ -26,7 +26,9 @@ from crawler.logger import setup_logging
 from crawler.keywords import load_seed_keywords, extract_top_terms, evolve
 from crawler.seeder import generate_seeds
 from crawler.engine import run
+from crawler.extractor import host_of
 from crawler.blocklist import load_blocklist, save_blocklist, select_new_blocks
+from crawler.dead import load_dead, save_dead, dead_domains, update_dead
 from crawler.checkpoint import load_checkpoint, clear_checkpoint
 from crawler.storage import (
     init_db, load_previous_urls, write_json, save_to_db, commit_results,
@@ -41,11 +43,17 @@ def main():
     logger.info("链式成人网站发现爬虫（无输入版）")
     logger.info("=" * 60)
 
-    # 步骤 0：载入排除名单
+    # 步骤 0：载入排除名单 + 死链名单
     blocked = load_blocklist()
     logger.info("载入排除名单 %d 个域名", len(blocked))
 
+    strikes = load_dead()
+    dead = dead_domains(strikes)
+    if dead:
+        logger.info("载入死链名单 %d 个域名", len(dead))
+
     conn = init_db()
+    seed_hosts = set()
 
     # 检测断点：有则续爬（跳过搜索），无则全新开始
     checkpoint = load_checkpoint()
@@ -54,9 +62,10 @@ def main():
         adult_sites, adult_meta, adult_titles, stats, domain_stats, aborted = run(
             [], blocked=blocked, checkpoint=checkpoint)
     else:
-        # 步骤 1：历史成果作为种子
-        prev_urls = load_previous_urls(conn)
-        logger.info("从历史结果载入种子网址 %d 个", len(prev_urls))
+        # 步骤 1：历史成果作为种子（域名去重 + 排除死链）
+        prev_urls = [u for u in load_previous_urls(conn) if host_of(u) not in dead]
+        seed_hosts = {host_of(u) for u in prev_urls}
+        logger.info("从历史结果载入种子网址 %d 个（已排除死链 %d 个）", len(prev_urls), len(dead))
 
         # 步骤 2：关键词搜索生成新种子
         seed_keywords = load_seed_keywords()
@@ -98,7 +107,7 @@ def main():
     else:
         logger.info("关键词自进化：本轮无新增")
 
-    # 步骤 6：排除名单自进化
+    # 步骤 6：排除名单自进化 + 死链名单更新
     new_blocks = [d for d in select_new_blocks(domain_stats) if d not in blocked]
     if new_blocks:
         blocked |= set(new_blocks)
@@ -106,6 +115,9 @@ def main():
         logger.info("排除名单新增 %d 个非目标域名：%s", len(new_blocks), new_blocks)
     else:
         logger.info("排除名单本轮无新增")
+
+    update_dead(strikes, seed_hosts, domain_stats)
+    save_dead(strikes)
 
     # 正常完成：清理断点
     clear_checkpoint()

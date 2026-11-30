@@ -9,6 +9,7 @@ import subprocess
 from datetime import datetime
 
 from . import config
+from .extractor import host_of
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +55,20 @@ def init_db():
 
 
 def load_previous_urls(conn):
-    """读取历史已发现的站点网址，作为下一次运行的种子（种子自进化）。"""
+    """读取历史已发现的站点网址，作为下一次运行的种子（按域名去重，一个域名只留一个代表 URL）。"""
     try:
         rows = conn.execute("SELECT DISTINCT url FROM sites").fetchall()
-        return [r[0] for r in rows]
     except sqlite3.Error:
         return []
+    urls = [r[0] for r in rows]
+    best = {}
+    for u in urls:
+        h = host_of(u)
+        if not h:
+            continue
+        if h not in best or len(u) < len(best[h]):
+            best[h] = u
+    return list(best.values())
 
 
 def write_json(adult_sites, adult_meta, stats, aborted=False):
@@ -115,7 +124,7 @@ def commit_results(run_time, adult_count, video_count):
     message = f"运行结果 {run_time}：发现 {adult_count} 个成人内容（{video_count} 个视频站）"
     try:
         subprocess.run(
-            ["git", "add", "output", "keywords.json", "blocklist.json"],
+            ["git", "add", "output", "keywords.json", "blocklist.json", "dead.json"],
             cwd=config.BASE_DIR, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )

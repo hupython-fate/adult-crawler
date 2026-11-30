@@ -70,6 +70,10 @@ NETWORK_PAUSE = 30             # 判定断网后暂停等待（秒）
 MAX_NETWORK_PAUSES = 3         # 断网重试次数，超过则放弃本次运行
 CHECKPOINT_INTERVAL = 100      # 每抓取这么多页保存一次断点
 
+# ---- 算法去重 ----
+MAX_PAGES_PER_DOMAIN = 5       # 单次运行内，非成人域名最多抓取这么多页
+MAX_DEAD_FAILURES = 3          # 历史站点连续失败达该次数视为死链，从种子中排除
+
 # ---- 路径 ----
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYWORDS_FILE = os.path.join(BASE_DIR, "keywords.json")
@@ -77,6 +81,7 @@ BLOCKLIST_FILE = os.path.join(BASE_DIR, "blocklist.json")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 DB_FILE = os.path.join(OUTPUT_DIR, "adult_sites.db")
 CHECKPOINT_FILE = os.path.join(OUTPUT_DIR, "checkpoint.json")
+DEAD_FILE = os.path.join(BASE_DIR, "dead.json")
 
 # 直接跳过的非网页扩展名
 SKIP_EXTENSIONS = (

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 两层筛选 + 断网看门狗 + 断点续爬。"""
+"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 站内上限 + 两层筛选 + 断网看门狗 + 断点续爬。"""
 
 import logging
 import time
@@ -45,11 +45,25 @@ def run(seed_urls, blocked=None, checkpoint=None):
 
     blocked = blocked or set()
 
+    def _stat(host):
+        """取（或建）某域名的统计项，并补齐字段（兼容旧断点）。"""
+        st = domain_stats.setdefault(
+            host, {"fetched": 0, "fail": 0, "adult": 0, "zero": 0}
+        )
+        for k in ("fetched", "fail", "adult", "zero"):
+            st.setdefault(k, 0)
+        return st
+
     def enqueue(url, depth, high_priority=False):
         nurl = normalize_url(url)
         if nurl in seen:
             return
-        if host_of(url) in blocked:
+        host = host_of(url)
+        if host in blocked:
+            return
+        # 站内页面上限：该域名已抓满 N 页且始终无成人信号，则不再入队
+        st = domain_stats.get(host)
+        if st and st["fetched"] >= config.MAX_PAGES_PER_DOMAIN and st["zero"] == st["fetched"]:
             return
         seen.add(nurl)
         if high_priority:
@@ -100,7 +114,10 @@ def run(seed_urls, blocked=None, checkpoint=None):
                     if processed % config.PROGRESS_INTERVAL == 0:
                         logger.info("进度：已抓取 %d 页，当前成果 %d 个", processed, len(adult_sites))
 
+                    host = host_of(url)
+
                     if result.network_error:
+                        _stat(host)["fail"] += 1
                         consecutive_failures += 1
                         if consecutive_failures >= config.MAX_CONSECUTIVE_FAILURES:
                             network_pauses += 1
@@ -121,16 +138,16 @@ def run(seed_urls, blocked=None, checkpoint=None):
                         continue
 
                     consecutive_failures = 0
+
                     if result.html is None:
+                        _stat(host)["fail"] += 1
                         logger.debug("[跳过] %s", url)
                         continue
 
                     soup = BeautifulSoup(result.html, config.HTML_PARSER)
                     c = classify(url, soup)
 
-                    # 域名统计（用于运行后更新排除名单）
-                    host = host_of(url)
-                    st = domain_stats.setdefault(host, {"fetched": 0, "adult": 0, "zero": 0})
+                    st = _stat(host)
                     st["fetched"] += 1
                     if c.is_adult:
                         st["adult"] += 1
