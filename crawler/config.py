@@ -62,12 +62,21 @@ AUTO_COMMIT = True       # 每次运行结束后，把 output/ 与 keywords.json
 # ---- 排除名单（非目标站点，只增不减） ----
 MIN_BLOCK_OCCURRENCE = 3  # 域名抓取次数达到该值且始终无成人信号，才加入排除名单
 
+# ---- 网络鲁棒性 ----
+MAX_RETRIES = 3                # 瞬时网络失败（超时/连接错误/5xx）的重试次数
+RETRY_BACKOFF = 1.0            # 退避基数（秒）：第 n 次重试前等待 backoff * 2^(n-1)
+MAX_CONSECUTIVE_FAILURES = 10  # 连续网络失败达到该值判定为断网
+NETWORK_PAUSE = 30             # 判定断网后暂停等待（秒）
+MAX_NETWORK_PAUSES = 3         # 断网重试次数，超过则放弃本次运行
+CHECKPOINT_INTERVAL = 100      # 每抓取这么多页保存一次断点
+
 # ---- 路径 ----
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYWORDS_FILE = os.path.join(BASE_DIR, "keywords.json")
 BLOCKLIST_FILE = os.path.join(BASE_DIR, "blocklist.json")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 DB_FILE = os.path.join(OUTPUT_DIR, "adult_sites.db")
+CHECKPOINT_FILE = os.path.join(OUTPUT_DIR, "checkpoint.json")
 
 # 直接跳过的非网页扩展名
 SKIP_EXTENSIONS = (

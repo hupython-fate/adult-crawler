@@ -6,8 +6,9 @@ __pycache__/
 .venv/
 venv/
 
-# 运行产物（JSON 成果物纳入版本管理；数据库与日志忽略）
+# 运行产物（JSON 成果物纳入版本管理；数据库、日志、断点文件忽略）
 output/*.db
 output/*.sqlite
 output/*.log
+output/checkpoint.json
 /adult_sites.json

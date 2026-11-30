@@ -19,6 +19,7 @@
 - **多线程并发**：ThreadPoolExecutor 并发抓取 + 连接复用，比串行快约 10 倍（可控并发数）。
 - **多端 UA 轮换 + 快速解析**：PC / iPhone / Android 的 User-Agent 随机轮换，命中移动端站点；lxml 解析器提速 2~5 倍。
 - **日志子系统**：logging 分级输出到控制台 + 滚动文件（`output/crawler.log`）。
+- **网络鲁棒性**：瞬时失败自动重试退避；连续失败判定断网后暂停重试；断点续爬，断网/崩溃不丢结果。
 - **种子自进化（双通道）**：
   1. 已发现的网址存入数据库，下一次运行自动作为种子（URL 通道）；
   2. 关键词文件 `keywords.json` 每次运行后回写高频词 top3（词通道）。
@@ -41,6 +42,7 @@ adult-crawler/
 │   ├── config.py          # 全局配置（层数/限速/阈值/路径）
 │   ├── blocklist.py       # 排除名单（加载 / 更新）
 │   ├── logger.py          # 日志子系统（控制台 + 滚动文件）
+│   ├── checkpoint.py      # 断点续爬（状态落盘 / 恢复）
 │   ├── seeder.py          # 种子生成（搜索引擎）
 │   ├── fetcher.py         # HTTP 抓取
 │   ├── extractor.py       # 链接提取 + URL 规范化（防循环）
@@ -126,6 +128,10 @@ python main.py
 | `PROGRESS_INTERVAL` | `50` | 每抓取这么多页打印一次进度 |
 | `HTML_PARSER` | `lxml` | HTML 解析器（比 html.parser 快） |
 | `LOG_LEVEL` | `INFO` | 日志级别；`DEBUG` 显示每一页抓取细节 |
+| `MAX_RETRIES` | `3` | 瞬时网络失败重试次数 |
+| `MAX_CONSECUTIVE_FAILURES` | `10` | 连续失败达该值判定断网 |
+| `NETWORK_PAUSE` | `30` | 断网后暂停等待秒数 |
+| `CHECKPOINT_INTERVAL` | `100` | 每抓取这么多页保存断点 |
 
 ## 数据库与 MySQL 迁移
 
@@ -154,6 +160,15 @@ SQLite 中两张表：
 每次运行结束后，满足「抓取 ≥ `MIN_BLOCK_OCCURRENCE` 次，且所有页面成人信号都为 0」的域名
 （典型如新闻站、门户站）会被写入 `blocklist.json`。该名单**只增不减**，下次运行直接跳过，
 从算法层面减少对同一非目标服务器的重复抓取。
+
+## 网络鲁棒性与断点续爬
+
+- **重试退避**：超时 / 连接错误 / 5xx 等瞬时失败会重试 `MAX_RETRIES` 次，间隔指数增长；
+- **断网看门狗**：连续 `MAX_CONSECUTIVE_FAILURES` 次网络失败判定断网，暂停 `NETWORK_PAUSE` 秒后重试，
+  超过 `MAX_NETWORK_PAUSES` 次则放弃本次运行并保存断点；
+- **断点续爬**：每抓取 `CHECKPOINT_INTERVAL` 页把队列、去重集合、已有成果写入 `output/checkpoint.json`。
+  断网或 Ctrl+C 中断后，下次运行 `python main.py` 会**自动从断点续爬**，不丢结果。
+  正常运行结束会自动清理断点文件。
 
 ## 防循环机制
 

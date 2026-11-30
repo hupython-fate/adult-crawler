@@ -62,8 +62,8 @@ def load_previous_urls(conn):
         return []
 
 
-def write_json(adult_sites, adult_meta, stats):
-    """写带时间戳的 JSON，返回 (文件路径, 运行时间字符串)。"""
+def write_json(adult_sites, adult_meta, stats, aborted=False):
+    """写带时间戳的 JSON，返回 (文件路径, 运行时间字符串)。aborted 标记本次是否中断。"""
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
     run_time = now_str()
     path = os.path.join(config.OUTPUT_DIR, f"adult_sites_{_timestamp_tag()}.json")
@@ -75,6 +75,7 @@ def write_json(adult_sites, adult_meta, stats):
     }
     payload = {
         "run_time": run_time,
+        "aborted": aborted,
         "pages_crawled": stats["pages_crawled"],
         "adult_count": stats["adult_count"],   # 第一层成果：成人内容总数
         "video_count": stats["video_count"],   # 第二层筛选：其中的视频站数
