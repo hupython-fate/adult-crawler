@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
-"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 层数控制 + 两层筛选。
+"""爬取引擎：BFS 链式抓取 + 多线程并发 + 去重防循环 + 排除名单 + 两层筛选。
 
 并发设计：
     采用「波次式」并发——每批从队首取最多 CONCURRENCY 个 URL，交给线程池同时抓取，
-    抓取完成后回到主线程逐个解析、分类、入队。这样抓取并发、共享结构不加锁，
-    逻辑清晰、易于理解。
+    抓取完成后回到主线程逐个解析、分类、入队。这样抓取并发、共享结构不加锁。
+
+排除名单：
+    入队前若 URL 的域名在排除名单里，直接跳过（该名单由 blocklist.py 在每次运行后更新，
+    记录「多次出现且明显非成人」的站点）。
 """
 
 import time
@@ -16,22 +19,26 @@ from bs4 import BeautifulSoup
 
 from . import config
 from .fetcher import fetch
-from .extractor import extract_links, is_crawlable, normalize_url
+from .extractor import extract_links, is_crawlable, normalize_url, host_of
 from .classifier import classify
 
 
-def run(seed_urls, log=print):
-    """执行链式爬取，返回 (adult_sites, adult_meta, adult_titles, stats)。"""
+def run(seed_urls, blocked=None, log=print):
+    """执行链式爬取，返回 (adult_sites, adult_meta, adult_titles, stats, domain_stats)。"""
     frontier = deque()     # 待抓取队列，元素为 (url, depth)
     seen = set()           # 所有已入队的规范化 URL，防重复入队 / 防循环
     processed = 0          # 已抓取页数
     adult_sites = {}       # name -> url（成人内容，第一层成果）
     adult_meta = {}        # url -> {"adult_score", "video_score", "is_video"}
     adult_titles = []      # 成人内容标题（供关键词自进化用）
+    domain_stats = {}      # host -> {"fetched", "adult", "zero"}
+    blocked = blocked or set()
 
     def enqueue(url, depth, high_priority=False):
         nurl = normalize_url(url)
         if nurl in seen:
+            return
+        if host_of(url) in blocked:
             return
         seen.add(nurl)
         if high_priority:
@@ -45,6 +52,7 @@ def run(seed_urls, log=print):
     depth_limit = None if config.UNLIMITED_DEPTH else config.MAX_DEPTH
     log(f"层数上限：{'无限（爬到底）' if depth_limit is None else depth_limit}")
     log(f"并发线程数：{config.CONCURRENCY}")
+    log(f"排除名单域名：{len(blocked)} 个")
 
     # 复用连接池，避免每个请求都做一次 TCP/TLS 握手
     session = requests.Session()
@@ -70,6 +78,15 @@ def run(seed_urls, log=print):
 
                 soup = BeautifulSoup(html, "html.parser")
                 c = classify(url, soup)
+
+                # 域名统计（用于运行后更新排除名单）
+                host = host_of(url)
+                st = domain_stats.setdefault(host, {"fetched": 0, "adult": 0, "zero": 0})
+                st["fetched"] += 1
+                if c.is_adult:
+                    st["adult"] += 1
+                if c.adult_score == 0:
+                    st["zero"] += 1
 
                 if c.is_adult:
                     adult_sites[c.name] = url
@@ -99,4 +116,4 @@ def run(seed_urls, log=print):
         "video_count": sum(1 for m in adult_meta.values() if m["is_video"]),
         "depth_limit": depth_limit,
     }
-    return adult_sites, adult_meta, adult_titles, stats
+    return adult_sites, adult_meta, adult_titles, stats, domain_stats

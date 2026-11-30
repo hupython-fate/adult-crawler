@@ -105,13 +105,13 @@ def save_to_db(conn, run_time, adult_sites, adult_meta, stats, json_file):
 
 
 def commit_results(run_time, adult_count, video_count):
-    """把本次成果物（output/*.json、keywords.json）提交到 git（可选）。"""
+    """把本次成果物（output/*.json、keywords.json、blocklist.json）提交到 git（可选）。"""
     if not config.AUTO_COMMIT:
         return
     message = f"运行结果 {run_time}：发现 {adult_count} 个成人内容（{video_count} 个视频站）"
     try:
         subprocess.run(
-            ["git", "add", "output", "keywords.json"],
+            ["git", "add", "output", "keywords.json", "blocklist.json"],
             cwd=config.BASE_DIR, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )

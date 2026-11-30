@@ -55,3 +55,8 @@ def extract_links(soup, base_url):
         absolute, _ = urldefrag(absolute)
         links.append(absolute)
     return links
+
+
+def host_of(url):
+    """返回 URL 的主机名（小写、不含端口），用于域名级统计与排除。"""
+    return (urlparse(url).hostname or "").lower()

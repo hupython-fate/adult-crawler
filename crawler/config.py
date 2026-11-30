@@ -48,9 +48,13 @@ VIDEO_CONTENT_KEYWORDS = [
 # ---- 成果物版本管理 ----
 AUTO_COMMIT = True       # 每次运行结束后，把 output/ 与 keywords.json 提交到 git
 
+# ---- 排除名单（非目标站点，只增不减） ----
+MIN_BLOCK_OCCURRENCE = 3  # 域名抓取次数达到该值且始终无成人信号，才加入排除名单
+
 # ---- 路径 ----
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEYWORDS_FILE = os.path.join(BASE_DIR, "keywords.json")
+BLOCKLIST_FILE = os.path.join(BASE_DIR, "blocklist.json")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 DB_FILE = os.path.join(OUTPUT_DIR, "adult_sites.db")
 
